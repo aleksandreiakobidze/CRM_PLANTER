@@ -67,13 +67,6 @@ export async function replacePlanterCatalog(organizationId: string, actorId: str
           });
         } else {
           if (!productId) {
-            const sibling = await tx.productVariant.findFirst({
-              where: { organizationId, sku: { startsWith: `${plant.code}-` } },
-              select: { productId: true },
-            });
-            productId = sibling?.productId ?? null;
-          }
-          if (!productId) {
             const created = await tx.product.create({
               data: { organizationId, category: "plant", nameKa: plant.name, imageUrl, active: true },
             });
