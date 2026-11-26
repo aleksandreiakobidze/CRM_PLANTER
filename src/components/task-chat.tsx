@@ -18,7 +18,7 @@ export function TaskChat({ threadId, title }: { threadId: string; title: string 
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const lastAt = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -46,7 +46,8 @@ export function TaskChat({ threadId, title }: { threadId: string; title: string 
   }, [threadId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length, threadId]);
 
   async function send() {
@@ -79,7 +80,7 @@ export function TaskChat({ threadId, title }: { threadId: string; title: string 
       <header>
         <strong>{title}</strong>
       </header>
-      <div className="messenger-log">
+      <div className="messenger-log" ref={logRef}>
         {messages.length === 0 ? <p className="muted">{CHAT_COPY.empty}</p> : null}
         {messages.map((item) => (
           <article key={item.id} className={item.mine ? "mine" : undefined}>
@@ -89,7 +90,6 @@ export function TaskChat({ threadId, title }: { threadId: string; title: string 
             <p>{item.body}</p>
           </article>
         ))}
-        <div ref={endRef} />
       </div>
       <form
         className="messenger-compose"
