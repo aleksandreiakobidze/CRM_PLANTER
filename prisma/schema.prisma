@@ -477,6 +477,7 @@ model Product {
   careNotes      String? @map("care_notes")
   videoUrl       String? @map("video_url")
   frostHardiness String? @map("frost_hardiness")
+  imageUrl       String? @map("image_url")
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   species      Species?         @relation(fields: [speciesId], references: [id], onDelete: Restrict)

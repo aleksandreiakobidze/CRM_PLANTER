@@ -251,6 +251,7 @@ export async function productsWorkbook(actor: Actor, q: string): Promise<ExportF
   const variants = await getDb().productVariant.findMany({
     where: {
       organizationId: actor.organizationId,
+      active: true,
       OR: query ? [{ sku: contains(query) }, { internalCode: contains(query) }, { nameKa: contains(query) }] : undefined,
     },
     include: { product: true },
@@ -266,6 +267,7 @@ export async function productsWorkbook(actor: Actor, q: string): Promise<ExportF
           { header: "შიდა კოდი", kind: "text", width: 14 },
           { header: "SKU", kind: "text", width: 16 },
           { header: "სახელი", kind: "text", width: 28 },
+          { header: "სურათი", kind: "text", width: 28 },
           { header: "კატეგორია", kind: "text" },
           { header: "ფასი", kind: "money" },
           ...(showCost ? [{ header: "თვითღირებულება", kind: "cost" as const }] : []),
@@ -279,6 +281,7 @@ export async function productsWorkbook(actor: Actor, q: string): Promise<ExportF
           variant.internalCode ?? "",
           variant.sku,
           variant.nameKa,
+          variant.product.imageUrl ?? "",
           CATEGORY_LABEL[variant.product.category] ?? variant.product.category,
           excelNumber(variant.listPrice, 2),
           ...(showCost ? [excelNumber(variant.averageCost, 4)] : []),

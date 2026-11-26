@@ -506,6 +506,7 @@ form.row, .toolbar {
 .dark .customer-chip { background: rgba(70, 95, 255, 0.15); color: var(--color-brand-400); }
 
 .customer-page { min-width: 0; }
+.product-thumb { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #eaf2e6; display: block; }
 .customer-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .customer-board > * { min-width: 0; }
 .customer-list-card { position: relative; overflow-x: auto; }
