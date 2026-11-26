@@ -5,6 +5,7 @@ import { canSeeSalesTotals } from "@/server/auth/permissions";
 import { getActor } from "@/server/auth/session";
 import { myDay } from "@/server/features/crm/customer-service";
 import { salesDashboard } from "@/server/features/reports/dashboard-service";
+import { searchString } from "@/server/features/reports/report-kit";
 import { formatDateOnly, periodBounds, tbilisiDateString } from "@/server/time";
 
 const MONTHS = ["იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი", "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"];
@@ -35,6 +36,9 @@ export default async function HomePage() {
     myDay(actor),
   ]);
   const monthName = MONTHS[Number(month.slice(5)) - 1];
+  const soldHref = `/sales/orders${searchString({ from: bounds.start, to: bounds.end, fulfilled: "1" })}`;
+  const invoicedHref = `/finance/invoices${searchString({ from: bounds.start, to: bounds.end, status: "posted" })}`;
+  const receivedHref = `/finance/invoices${searchString({ view: "payments", from: bounds.start, to: bounds.end })}`;
   return (
     <section className="grid">
       <div className="page-head">
@@ -43,10 +47,10 @@ export default async function HomePage() {
       </div>
       {data ? (
         <div className="metrics">
-          <article className="card metric"><h2>გაყიდული</h2><p>{data.sold} ₾</p><small>მიწოდებული შეკვეთა</small></article>
-          <article className="card metric"><h2>დარიცხული</h2><p>{data.invoiced} ₾</p><small>გატარებული ინვოისი</small></article>
-          <article className="card metric"><h2>შემოსული</h2><p>{data.received} ₾</p><small>რეალური გადახდა</small></article>
-          <article className="card metric"><h2>მთლიანი მარჟა</h2><p>{data.grossMargin} ₾</p><small>გაყიდვა მინუს თვითღირებულება</small></article>
+          <Link className="card metric" href={soldHref}><h2>გაყიდული</h2><p>{data.sold} ₾</p><small>მიწოდებული შეკვეთა</small></Link>
+          <Link className="card metric" href={invoicedHref}><h2>დარიცხული</h2><p>{data.invoiced} ₾</p><small>გატარებული ინვოისი</small></Link>
+          <Link className="card metric" href={receivedHref}><h2>შემოსული</h2><p>{data.received} ₾</p><small>რეალური გადახდა</small></Link>
+          <Link className="card metric" href={soldHref}><h2>მთლიანი მარჟა</h2><p>{data.grossMargin} ₾</p><small>გაყიდვა მინუს თვითღირებულება</small></Link>
         </div>
       ) : (
         <p className="card">ამ როლს თვის ჯამები არ უჩანს. დავალება და კალენდარი მაინც ხელმისაწვდომია.</p>

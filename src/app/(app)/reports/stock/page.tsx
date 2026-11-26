@@ -50,12 +50,12 @@ export default async function StockReportPage({ searchParams }: { searchParams: 
 
       <ReportCards
         items={[
-          { label: "აითემი ნაშთით", value: int(totals.items), hint: `${totals.rows} პოზიცია ლოკაციით` },
-          { label: "საწყისი ნაშთი", value: qty(totals.opening), hint: period.from },
-          { label: "შემოსვლა", value: qty(totals.incoming) },
-          { label: "გასვლა", value: qty(totals.outgoing) },
-          { label: "საბოლოო ნაშთი", value: qty(totals.closing), hint: totals.negative ? `${totals.negative} უარყოფითი პოზიცია` : period.to },
-          ...(data.showCost ? [{ label: "ღირებულება", value: money(totals.value), hint: "საშუალო თვითღირებულებით" }] : []),
+          { label: "აითემი ნაშთით", value: int(totals.items), hint: `${totals.rows} პოზიცია ლოკაციით`, href: "/inventory" },
+          { label: "საწყისი ნაშთი", value: qty(totals.opening), hint: period.from, href: "/inventory" },
+          { label: "შემოსვლა", value: qty(totals.incoming), href: `/inventory/movements${searchString({ from: period.from, to: period.to, sign: "in" })}` },
+          { label: "გასვლა", value: qty(totals.outgoing), href: `/inventory/movements${searchString({ from: period.from, to: period.to, sign: "out" })}` },
+          { label: "საბოლოო ნაშთი", value: qty(totals.closing), hint: totals.negative ? `${totals.negative} უარყოფითი პოზიცია` : period.to, href: "/inventory" },
+          ...(data.showCost ? [{ label: "ღირებულება", value: money(totals.value), hint: "საშუალო თვითღირებულებით", href: "/inventory" }] : []),
         ]}
       />
 

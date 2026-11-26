@@ -36,6 +36,8 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
   const { totals, breakdowns, period } = data;
   const exportHref = `/export/sales-report${searchString({ ...search, from: period.from, to: period.to })}`;
   const filtered = Boolean(search.customerId || search.ownerId || search.source);
+  const posted = `/finance/invoices${searchString({ from: period.from, to: period.to, status: "posted" })}`;
+  const orders = `/sales/orders${searchString({ from: period.from, to: period.to, fulfilled: "1" })}`;
 
   return (
     <section className="grid doc">
@@ -60,16 +62,16 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
         items={
           data.showMoney
             ? [
-                { label: "დარიცხული (დღგ-ს გარეშე)", value: money(totals.net), hint: `${totals.invoices} ინვოისი · ${totals.customers} კლიენტი` },
-                { label: "დარიცხული სულ", value: money(totals.total), hint: `დღგ ${money(totals.tax)}` },
-                { label: "გადახდილი ამ ინვოისებზე", value: money(totals.paid), hint: `საშუალო ინვოისი ${money(totals.average)}` },
-                { label: "გაყიდული (მიწოდებული)", value: money(totals.sold), hint: `მარჟა ${money(totals.margin)}` },
-                { label: "შემოსული პერიოდში", value: money(totals.received), hint: "გადახდის თარიღით" },
-                { label: "ვადაგადაცილება", value: money(totals.overdue), hint: `${data.aging.length} ღია ინვოისი` },
+                { label: "დარიცხული (დღგ-ს გარეშე)", value: money(totals.net), hint: `${totals.invoices} ინვოისი · ${totals.customers} კლიენტი`, href: posted },
+                { label: "დარიცხული სულ", value: money(totals.total), hint: `დღგ ${money(totals.tax)}`, href: posted },
+                { label: "გადახდილი ამ ინვოისებზე", value: money(totals.paid), hint: `საშუალო ინვოისი ${money(totals.average)}`, href: posted },
+                { label: "გაყიდული (მიწოდებული)", value: money(totals.sold), hint: `მარჟა ${money(totals.margin)}`, href: orders },
+                { label: "შემოსული პერიოდში", value: money(totals.received), hint: "გადახდის თარიღით", href: `/finance/invoices${searchString({ view: "payments", from: period.from, to: period.to })}` },
+                { label: "ვადაგადაცილება", value: money(totals.overdue), hint: `${data.aging.length} ღია ინვოისი`, href: `/finance/invoices${searchString({ overdue: "1", asOf: period.to })}` },
               ]
             : [
-                { label: "ინვოისი", value: int(totals.invoices) },
-                { label: "კლიენტი", value: int(totals.customers) },
+                { label: "ინვოისი", value: int(totals.invoices), href: posted },
+                { label: "კლიენტი", value: int(totals.customers), href: "/crm/customers" },
               ]
         }
       />

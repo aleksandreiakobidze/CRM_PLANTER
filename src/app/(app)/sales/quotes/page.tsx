@@ -2,12 +2,14 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { ComboBox } from "@/components/combo-box";
 import { docDate, docMoney } from "@/components/doc-view";
+import { PeriodNote } from "@/components/period-note";
 import { RecordList } from "@/components/record-list";
 import { Badge } from "@/components/ui/badge";
 import { customerOption } from "@/lib/customer-option";
 import { getActor } from "@/server/auth/session";
 import { contains, getDb } from "@/server/db";
 import { docStatus } from "@/server/labels";
+import { listRange } from "@/server/features/reports/report-kit";
 import { D } from "@/server/money";
 import { tbilisiDateString } from "@/server/time";
 
@@ -21,7 +23,7 @@ const TABS = [
 ];
 const PAGE_SIZE = 50;
 
-type Search = { status?: string; q?: string; customerId?: string; page?: string };
+type Search = { status?: string; q?: string; customerId?: string; page?: string; from?: string; to?: string };
 
 function href(current: Search, patch: Partial<Search>) {
   const params = new URLSearchParams();
@@ -37,8 +39,10 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
   const status = TABS.some((tab) => tab.code === search.status) ? (search.status ?? "") : "";
   const q = search.q?.trim() ?? "";
   const page = Math.max(1, Number(search.page) || 1);
+  const range = listRange(search);
   const base: Prisma.QuoteWhereInput = {
     organizationId: actor.organizationId,
+    ...(range ? { createdAt: { gte: range.start, lt: range.end } } : {}),
     ...(search.customerId ? { customerId: search.customerId } : {}),
     ...(q
       ? { OR: [{ number: contains(q) }, { customer: { name: contains(q) } }, { notes: contains(q) }] }
@@ -82,14 +86,17 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
           </Link>
         ))}
       </nav>
+      {range ? <PeriodNote from={range.from} to={range.to} clearHref={href(search, { from: "", to: "", page: "" })} /> : null}
       <form className="doc-filters" action="/sales/quotes">
         {status ? <input type="hidden" name="status" value={status} /> : null}
+        {range ? <input type="hidden" name="from" value={range.from} /> : null}
+        {range ? <input type="hidden" name="to" value={range.to} /> : null}
         <label>ძებნა<input name="q" defaultValue={q} placeholder="ნომერი, კლიენტი ან შენიშვნა" /></label>
         <label>კლიენტი
           <ComboBox name="customerId" defaultValue={search.customerId} options={[{ value: "", label: "ყველა კლიენტი" }, ...customers.map(customerOption)]} />
         </label>
         <button type="submit" className="secondary">გაფილტვრა</button>
-        {q || search.customerId ? <Link className="button secondary" href={href({ status }, {})}>გასუფთავება</Link> : null}
+        {q || search.customerId ? <Link className="button secondary" href={href({ status, from: range?.from, to: range?.to }, {})}>გასუფთავება</Link> : null}
       </form>
       <RecordList
         storageKey="quotes"

@@ -37,12 +37,12 @@ export default async function CrmReportPage({ searchParams }: { searchParams: Pr
 
       <ReportCards
         items={[
-          { label: "კლიენტი", value: int(totals.customers), hint: `${totals.active} მომხმარებელი · ${pct(totals.conversion)}` },
-          { label: "ახალი პერიოდში", value: int(totals.newCustomers) },
-          { label: "ვადაგასული კონტაქტი", value: int(totals.overdueContacts), hint: "შემდეგი კონტაქტის თარიღი გავიდა" },
-          { label: "შეთავაზება", value: int(totals.quotes), hint: `შეკვეთა გახდა ${pct(totals.quoteWin)} · უარი ${totals.declined}` },
-          { label: "დავალება", value: int(totals.tasksCreated), hint: `${totals.tasksDone} შესრულდა პერიოდში` },
-          { label: "ღია დავალება", value: int(totals.tasksOpen), hint: `${totals.tasksOverdue} ვადაგასული` },
+          { label: "კლიენტი", value: int(totals.customers), hint: `${totals.active} მომხმარებელი · ${pct(totals.conversion)}`, href: "/crm/customers" },
+          { label: "ახალი პერიოდში", value: int(totals.newCustomers), href: `/crm/customers${searchString({ from: period.from, to: period.to })}` },
+          { label: "ვადაგასული კონტაქტი", value: int(totals.overdueContacts), hint: "შემდეგი კონტაქტის თარიღი გავიდა", href: "/work" },
+          { label: "შეთავაზება", value: int(totals.quotes), hint: `შეკვეთა გახდა ${pct(totals.quoteWin)} · უარი ${totals.declined}`, href: `/sales/quotes${searchString({ from: period.from, to: period.to })}` },
+          { label: "დავალება", value: int(totals.tasksCreated), hint: `${totals.tasksDone} შესრულდა პერიოდში`, href: `/work${searchString({ scope: "all", from: period.from, to: period.to })}` },
+          { label: "ღია დავალება", value: int(totals.tasksOpen), hint: `${totals.tasksOverdue} ვადაგასული`, href: "/work?scope=all&open=1" },
         ]}
       />
 
@@ -50,12 +50,12 @@ export default async function CrmReportPage({ searchParams }: { searchParams: Pr
         <h2 className="docv-lines-title">შეთავაზებების ძაბრი</h2>
         <div className="report-funnel">
           {data.funnel.map((row) => (
-            <div key={row.key}>
+            <Link key={row.key} href={`/sales/quotes${searchString({ from: period.from, to: period.to, status: row.key === "ordered" ? "converted" : row.key === "created" ? undefined : row.key })}`}>
               <span>{row.label}</span>
               <strong>{int(row.count)}</strong>
               <div className="report-bar-track" aria-hidden><div style={{ width: `${Math.max(2, row.rate ?? 0)}%` }} /></div>
               <small>{pct(row.rate)}{data.showMoney ? ` · ${money(row.value)}` : ""}</small>
-            </div>
+            </Link>
           ))}
         </div>
       </div>

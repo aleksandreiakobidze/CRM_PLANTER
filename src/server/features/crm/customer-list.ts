@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { contains, getDb } from "@/server/db";
 import { listPlaceOptions, syncPlaceCatalog } from "@/server/features/crm/place-terms";
+import { listRange } from "@/server/features/reports/report-kit";
 
 export type CustomerListParams = {
   q?: string;
@@ -13,6 +14,8 @@ export type CustomerListParams = {
   phone?: string;
   web?: string;
   verified?: string;
+  from?: string;
+  to?: string;
   sort?: string;
   dir?: string;
   page?: string;
@@ -64,6 +67,8 @@ export type CustomerListFilters = {
   phone: string;
   web: string;
   verified: string;
+  from: string;
+  to: string;
 };
 
 const STATUSES = ["", "fresh", "to_contact", "quote_sent", "customer", "declined"];
@@ -111,10 +116,13 @@ export function customerListFilters(
     phone: chosen(params.phone, ["", "yes", "no"]),
     web: chosen(params.web, ["", "yes", "no"]),
     verified: chosen(params.verified, ["", "yes", "no"]),
+    from: params.from ?? "",
+    to: params.to ?? "",
   };
 }
 
 export function customerListWhere(organizationId: string, filters: CustomerListFilters): Prisma.CustomerWhereInput {
+  const created = listRange(filters);
   return {
     organizationId,
     mergedIntoId: null,
@@ -130,6 +138,7 @@ export function customerListWhere(organizationId: string, filters: CustomerListF
     ...(filters.web === "no" ? { website: null } : {}),
     ...(filters.verified === "yes" ? { verification: "verified" } : {}),
     ...(filters.verified === "no" ? { verification: null } : {}),
+    ...(created ? { createdAt: { gte: created.start, lt: created.end } } : {}),
     ...(filters.q
       ? {
           OR: [

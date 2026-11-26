@@ -8,22 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AgingBucket } from "@/server/features/reports/ops-reports";
+import { searchString } from "@/server/features/reports/report-kit";
 import { D, moneyPrint } from "@/server/money";
-
-const MONTHS = [
-  "იანვარი",
-  "თებერვალი",
-  "მარტი",
-  "აპრილი",
-  "მაისი",
-  "ივნისი",
-  "ივლისი",
-  "აგვისტო",
-  "სექტემბერი",
-  "ოქტომბერი",
-  "ნოემბერი",
-  "დეკემბერი",
-];
 
 const AGING_BUCKETS = [
   { key: "0–30", label: "0–30 დღე", bar: "bg-success-500", badge: "success" as const },
@@ -40,8 +26,12 @@ type Sales = {
   grossMargin: string;
 };
 
+function dotted(iso: string) {
+  const [year, month, day] = iso.split("-");
+  return year && month && day ? `${day}.${month}.${year}` : iso;
+}
+
 export function ReportsBoard({
-  month,
   from,
   to,
   showSales,
@@ -52,7 +42,6 @@ export function ReportsBoard({
   batchCount,
   deliveryStopCount,
 }: {
-  month: string;
   from: string;
   to: string;
   showSales: boolean;
@@ -63,8 +52,10 @@ export function ReportsBoard({
   batchCount: number;
   deliveryStopCount: number;
 }) {
-  const monthName = MONTHS[Number(month.slice(5)) - 1] ?? month;
-  const year = month.slice(0, 4);
+  const ordersHref = `/sales/orders${searchString({ from, to, fulfilled: "1" })}`;
+  const invoicesHref = `/finance/invoices${searchString({ from, to, status: "posted" })}`;
+  const paymentsHref = `/finance/invoices${searchString({ view: "payments", from, to })}`;
+  const overdueHref = (bucket?: string) => `/finance/invoices${searchString({ overdue: "1", asOf: to, bucket })}`;
   const agingGroups = AGING_BUCKETS.map((bucket) => {
     const rows = aging.filter((row) => row.bucket === bucket.key);
     const amount = rows.reduce((sum, row) => sum.plus(D(row.remaining)), D("0"));
@@ -73,9 +64,9 @@ export function ReportsBoard({
   const agingTotal = agingGroups.reduce((sum, group) => sum.plus(group.amount), D("0"));
   const moneyBars = sales
     ? [
-        { label: "გაყიდული", value: sales.sold, bar: "bg-brand-500" },
-        { label: "დარიცხული", value: sales.invoiced, bar: "bg-success-500" },
-        { label: "შემოსული", value: sales.received, bar: "bg-warning-500" },
+        { label: "გაყიდული", value: sales.sold, bar: "bg-brand-500", href: ordersHref },
+        { label: "დარიცხული", value: sales.invoiced, bar: "bg-success-500", href: invoicesHref },
+        { label: "შემოსული", value: sales.received, bar: "bg-warning-500", href: paymentsHref },
       ]
     : [];
   const moneyMax = Math.max(...moneyBars.map((row) => Number(row.value)), 0) || 1;
@@ -86,7 +77,7 @@ export function ReportsBoard({
         <div>
           <h1 className="text-2xl font-bold text-gray-800 dark:text-white/90">რეპორტები</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {monthName} {year} · {from} — {to}
+            {dotted(from)} — {dotted(to)}
           </p>
         </div>
         {showSales ? (
@@ -101,20 +92,24 @@ export function ReportsBoard({
 
       <Card className="p-5">
         <form className="flex flex-wrap items-end gap-4" action="/reports" aria-label="პერიოდის არჩევა">
-          <div className="min-w-[200px] flex-1">
-            <Label htmlFor="report-month">პერიოდი</Label>
-            <Input id="report-month" name="month" type="month" defaultValue={month} />
+          <div className="min-w-[180px] flex-1">
+            <Label htmlFor="report-from">დან</Label>
+            <Input id="report-from" name="from" type="date" defaultValue={from} required />
           </div>
-          <Button type="submit">გახსნა</Button>
+          <div className="min-w-[180px] flex-1">
+            <Label htmlFor="report-to">მდე</Label>
+            <Input id="report-to" name="to" type="date" defaultValue={to} required />
+          </div>
+          <Button type="submit">ჩვენება</Button>
         </form>
       </Card>
 
       {showSales && sales ? (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="გაყიდული" value={sales.sold} hint="მიწოდებული შეკვეთა" icon={<ShoppingCart size={18} />} tone="brand" />
-        <MetricCard title="დარიცხული" value={sales.invoiced} hint="გატარებული ინვოისი" icon={<Receipt size={18} />} tone="success" />
-        <MetricCard title="შემოსული" value={sales.received} hint="რეალური გადახდა" icon={<FileText size={18} />} tone="warning" />
-        <MetricCard title="ვადაგადაცილება" value={overdue} hint={`${aging.length} ღია ინვოისი`} icon={<Clock size={18} />} tone="error" />
+        <MetricCard href={ordersHref} title="გაყიდული" value={sales.sold} hint="მიწოდებული შეკვეთა" icon={<ShoppingCart size={18} />} tone="brand" />
+        <MetricCard href={invoicesHref} title="დარიცხული" value={sales.invoiced} hint="გატარებული ინვოისი" icon={<Receipt size={18} />} tone="success" />
+        <MetricCard href={paymentsHref} title="შემოსული" value={sales.received} hint="რეალური გადახდა" icon={<FileText size={18} />} tone="warning" />
+        <MetricCard href={overdueHref()} title="ვადაგადაცილება" value={overdue} hint={`${aging.length} ღია ინვოისი`} icon={<Clock size={18} />} tone="error" />
       </div>
       ) : (
         <Card className="p-5">
@@ -131,11 +126,11 @@ export function ReportsBoard({
           </CardHeader>
           <CardContent className="space-y-4">
             {moneyBars.map((row) => (
-              <BarRow key={row.label} label={row.label} amount={row.value} percent={(Number(row.value) / moneyMax) * 100} bar={row.bar} />
+              <BarRow key={row.label} href={row.href} label={row.label} amount={row.value} percent={(Number(row.value) / moneyMax) * 100} bar={row.bar} />
             ))}
             <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
-              <MiniStat label="მთლიანი მარჟა" value={sales.grossMargin} />
-              <MiniStat label="თვითღირებულება" value={sales.cogs} />
+              <MiniStat href={ordersHref} label="მთლიანი მარჟა" value={sales.grossMargin} />
+              <MiniStat href={ordersHref} label="თვითღირებულება" value={sales.cogs} />
             </div>
           </CardContent>
         </Card>
@@ -157,14 +152,14 @@ export function ReportsBoard({
             </div>
             <div className="space-y-3">
               {agingGroups.map((group) => (
-                <div key={group.key} className="flex items-center justify-between gap-3">
+                <Link key={group.key} href={overdueHref(group.key)} className="flex items-center justify-between gap-3 rounded-lg px-1 py-1 hover:bg-gray-50 dark:hover:bg-white/[0.03]">
                   <div className="flex items-center gap-2">
                     <span className={`size-2.5 rounded-full ${group.bar}`} aria-hidden />
                     <span className="text-sm text-gray-600 dark:text-gray-400">{group.label}</span>
                     <Badge variant={group.badge}>{group.count}</Badge>
                   </div>
                   <span className="text-sm font-semibold tabular-nums text-gray-800 dark:text-white/90">{moneyPrint(group.amount)} ₾</span>
-                </div>
+                </Link>
               ))}
             </div>
           </CardContent>
@@ -173,9 +168,9 @@ export function ReportsBoard({
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <OpsLink href="/purchases" title="ღია შესყიდვა" value={openPoCount} hint="შეკვეთილი ან ნაწილობრივ მიღებული" icon={<Warehouse size={18} />} />
+        <OpsLink href="/purchases?status=open" title="ღია შესყიდვა" value={openPoCount} hint="შეკვეთილი ან ნაწილობრივ მიღებული" icon={<Warehouse size={18} />} />
         <OpsLink href="/greenhouse" title="სათბურის პარტია" value={batchCount} hint="ღია პარტია" icon={<Leaf size={18} />} />
-        <OpsLink href="/delivery" title="დღის გაჩერება" value={deliveryStopCount} hint="მარშრუტის გაჩერება" icon={<Truck size={18} />} />
+        <OpsLink href={`/delivery?date=${to}`} title="დღის გაჩერება" value={deliveryStopCount} hint={`${dotted(to)} · მარშრუტის გაჩერება`} icon={<Truck size={18} />} />
       </div>
 
       {showSales ? (
@@ -188,7 +183,7 @@ export function ReportsBoard({
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">დარჩენილი თანხა დღეების მიხედვით.</p>
             </div>
             <Button asChild variant="ghost" size="sm">
-              <Link href="/finance/invoices">
+              <Link href={overdueHref()}>
                 ინვოისები
                 <ChevronRight size={14} />
               </Link>
@@ -249,12 +244,14 @@ export function ReportsBoard({
 }
 
 function MetricCard({
+  href,
   title,
   value,
   hint,
   icon,
   tone,
 }: {
+  href: string;
   title: string;
   value: string;
   hint: string;
@@ -268,20 +265,22 @@ function MetricCard({
     error: "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-500",
   };
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">{title}</p>
-        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</span>
-      </div>
-      <p className="mt-4 text-[26px] font-bold tracking-tight text-gray-800 tabular-nums dark:text-white/90">{moneyPrint(value)} ₾</p>
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{hint}</p>
-    </Card>
+    <Link href={href} className="block rounded-2xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/10">
+      <Card className="h-full p-5 transition-colors hover:border-brand-300 dark:hover:border-brand-400">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm text-gray-500 dark:text-gray-400">{title}</p>
+          <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</span>
+        </div>
+        <p className="mt-4 text-[26px] font-bold tracking-tight text-gray-800 tabular-nums dark:text-white/90">{moneyPrint(value)} ₾</p>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{hint}</p>
+      </Card>
+    </Link>
   );
 }
 
-function BarRow({ label, amount, percent, bar }: { label: string; amount: string; percent: number; bar: string }) {
+function BarRow({ href, label, amount, percent, bar }: { href: string; label: string; amount: string; percent: number; bar: string }) {
   return (
-    <div>
+    <Link href={href} className="block rounded-lg px-1 py-1 hover:bg-gray-50 dark:hover:bg-white/[0.03]">
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="text-gray-600 dark:text-gray-400">{label}</span>
         <span className="font-semibold tabular-nums text-gray-800 dark:text-white/90">{moneyPrint(amount)} ₾</span>
@@ -289,16 +288,16 @@ function BarRow({ label, amount, percent, bar }: { label: string; amount: string
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-white/5">
         <div className={`h-2 rounded-full ${bar}`} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
       </div>
-    </div>
+    </Link>
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: string }) {
+function MiniStat({ href, label, value }: { href: string; label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-gray-50 px-3 py-3 dark:bg-white/[0.03]">
+    <Link href={href} className="block rounded-xl bg-gray-50 px-3 py-3 hover:bg-gray-100 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]">
       <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
       <p className="mt-1 text-base font-semibold tabular-nums text-gray-800 dark:text-white/90">{moneyPrint(value)} ₾</p>
-    </div>
+    </Link>
   );
 }
 

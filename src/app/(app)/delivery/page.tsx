@@ -1,3 +1,4 @@
+import { PeriodNote } from "@/components/period-note";
 import { BoundForm } from "@/components/bound-form";
 import { ComboBox } from "@/components/combo-box";
 import { RecordList } from "@/components/record-list";
@@ -7,7 +8,7 @@ import { getActor } from "@/server/auth/session";
 import { can } from "@/server/auth/permissions";
 import { getDb } from "@/server/db";
 import { listDriverDay } from "@/server/features/delivery/delivery-service";
-import { tbilisiDateString } from "@/server/time";
+import { parseDateOnly, tbilisiDateString } from "@/server/time";
 
 const STATUS: Record<string, string> = {
   planned: "დასაგეგმი",
@@ -17,12 +18,14 @@ const STATUS: Record<string, string> = {
   failed: "ჩავარდნილი",
 };
 
-export default async function DeliveryPage() {
+export default async function DeliveryPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const actor = await getActor();
+  const params = await searchParams;
   const today = tbilisiDateString();
+  const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? (() => { try { parseDateOnly(params.date); return params.date; } catch { return today; } })() : today;
   const write = can(actor, "delivery.write");
   const [day, customers, users] = await Promise.all([
-    listDriverDay(actor, today),
+    listDriverDay(actor, date),
     write
       ? getDb().customer.findMany({ where: { organizationId: actor.organizationId, mergedIntoId: null }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
@@ -40,6 +43,7 @@ export default async function DeliveryPage() {
         <h1>მიწოდება</h1>
         <p>მისამართი, ტელეფონი, რაოდენობა და ინსტრუქცია. {day.hideCost ? "თვითღირებულება ამ როლს არ უჩანს." : "დრო და მანძილი რუკის გარეშე არ იწერება."}</p>
       </div>
+      {params.date ? <PeriodNote from={date} to={date} text="მიწოდების დღე" clearHref="/delivery" /> : null}
       {write ? (
         <div className="card">
           <h2>ახალი დავალება</h2>
@@ -72,8 +76,8 @@ export default async function DeliveryPage() {
         <div className="card">
           <h2>დღიური მარშრუტი</h2>
           <BoundForm action={saveRouteAction} label="მარშრუტის შენახვა">
-            <input type="hidden" name="postingKey" value={`route:${actor.organizationId}:${today}`} />
-            <label>თარიღი<input name="date" type="date" required defaultValue={today} /></label>
+            <input type="hidden" name="postingKey" value={`route:${actor.organizationId}:${date}`} />
+            <label>თარიღი<input name="date" type="date" required defaultValue={date} /></label>
             <label>მძღოლი
               <ComboBox name="driverId" options={[{ value: "", label: "—" }, ...users.map((item) => ({ value: item.id, label: item.name }))]} />
             </label>

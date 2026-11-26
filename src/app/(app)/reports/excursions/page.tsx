@@ -34,6 +34,8 @@ export default async function ExcursionReportPage({ searchParams }: { searchPara
   const { totals, breakdowns, options, period } = data;
   const exportHref = `/export/excursion-report${searchString({ ...search, from: period.from, to: period.to })}`;
   const filtered = Boolean(search.customerId || search.programId || search.guideId || search.status || search.photo);
+  const bookingsHref = `/excursions${searchString({ from: period.from, to: period.to })}`;
+  const cancelledHref = `/excursions${searchString({ from: period.from, to: period.to, status: "cancelled" })}`;
 
   return (
     <section className="grid doc">
@@ -67,12 +69,12 @@ export default async function ExcursionReportPage({ searchParams }: { searchPara
 
       <ReportCards
         items={[
-          { label: "ჯავშანი", value: int(totals.bookings), hint: `${totals.completed} დასრულებული · ${totals.cancelled} გაუქმებული` },
-          { label: "დაგეგმილი ბავშვი", value: int(totals.planned), hint: "გაუქმებულის გარეშე" },
-          { label: "მოვიდა", value: int(totals.attended), hint: `დასწრება ${pct(totals.attendanceRate)}` },
-          { label: "ანგარიშსაწერი", value: int(totals.billable), hint: "დასრულებულ ჯავშნებზე" },
-          ...(data.showMoney ? [{ label: "შემოსავალი", value: money(totals.revenue), hint: `საშუალოდ ${money(totals.perChild)} ბავშვზე` }] : []),
-          { label: "გაუქმება", value: pct(totals.cancelRate), hint: `${totals.cancelled} ჯავშანი` },
+          { label: "ჯავშანი", value: int(totals.bookings), hint: `${totals.completed} დასრულებული · ${totals.cancelled} გაუქმებული`, href: bookingsHref },
+          { label: "დაგეგმილი ბავშვი", value: int(totals.planned), hint: "გაუქმებულის გარეშე", href: bookingsHref },
+          { label: "მოვიდა", value: int(totals.attended), hint: `დასწრება ${pct(totals.attendanceRate)}`, href: bookingsHref },
+          { label: "ანგარიშსაწერი", value: int(totals.billable), hint: "დასრულებულ ჯავშნებზე", href: bookingsHref },
+          ...(data.showMoney ? [{ label: "შემოსავალი", value: money(totals.revenue), hint: `საშუალოდ ${money(totals.perChild)} ბავშვზე`, href: bookingsHref }] : []),
+          { label: "გაუქმება", value: pct(totals.cancelRate), hint: `${totals.cancelled} ჯავშანი`, href: cancelledHref },
         ]}
       />
 

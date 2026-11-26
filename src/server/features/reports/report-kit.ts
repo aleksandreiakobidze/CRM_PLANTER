@@ -38,6 +38,11 @@ export function reportPeriod(input: { from?: string | null; to?: string | null }
   return { from, to, start: zonedDateTime(from, "00:00"), end: zonedDateTime(addDaysIso(to, 1), "00:00") };
 }
 
+export function listRange(input: { from?: string | null; to?: string | null }): ReportPeriod | null {
+  if (!validIso(input.from) && !validIso(input.to)) return null;
+  return reportPeriod(input);
+}
+
 export function monthOf(value: Date) {
   return formatInTimeZone(value, BUSINESS_TIME_ZONE, "yyyy-MM");
 }

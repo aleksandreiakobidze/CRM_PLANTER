@@ -42,18 +42,25 @@ export function ReportHead({ title, subtitle, active, excel }: { title: string; 
   );
 }
 
-export type ReportCard = { label: string; value: ReactNode; hint?: ReactNode };
+export type ReportCard = { label: string; value: ReactNode; hint?: ReactNode; href?: string };
 
 export function ReportCards({ items }: { items: ReportCard[] }) {
   return (
     <div className="report-cards">
-      {items.map((item) => (
-        <div key={item.label} className="card">
-          <span>{item.label}</span>
-          <strong>{item.value}</strong>
-          {item.hint ? <small>{item.hint}</small> : null}
-        </div>
-      ))}
+      {items.map((item) => {
+        const body = (
+          <>
+            <span>{item.label}</span>
+            <strong>{item.value}</strong>
+            {item.hint ? <small>{item.hint}</small> : null}
+          </>
+        );
+        return item.href ? (
+          <Link key={item.label} className="card" href={item.href}>{body}</Link>
+        ) : (
+          <div key={item.label} className="card">{body}</div>
+        );
+      })}
     </div>
   );
 }

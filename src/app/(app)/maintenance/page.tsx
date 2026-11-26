@@ -1,14 +1,19 @@
 import Link from "next/link";
+import { PeriodNote } from "@/components/period-note";
 import { RecordList } from "@/components/record-list";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { contractFee } from "@/server/features/maintenance/maintenance-service";
 import { statusBadge } from "@/server/labels";
 
-export default async function MaintenancePage() {
+const CONTRACT_STATUS = ["active", "paused", "ended"] as const;
+
+export default async function MaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const actor = await getActor();
+  const params = await searchParams;
+  const status = (CONTRACT_STATUS as readonly string[]).includes(params.status ?? "") ? params.status! : "";
   const contracts = await getDb().maintenanceContract.findMany({
-    where: { organizationId: actor.organizationId },
+    where: { organizationId: actor.organizationId, ...(status ? { status } : {}) },
     include: { customer: true },
     orderBy: { number: "desc" },
   });
@@ -22,6 +27,7 @@ export default async function MaintenancePage() {
           <Link className="button" href="/maintenance/new">ხელშეკრულება</Link>
         </div>
       </div>
+      {status === "active" ? <PeriodNote text="აქტიური ხელშეკრულება" clearHref="/maintenance" /> : null}
       <RecordList
         storageKey="maintenance"
         empty="ხელშეკრულება ჯერ არ არის."

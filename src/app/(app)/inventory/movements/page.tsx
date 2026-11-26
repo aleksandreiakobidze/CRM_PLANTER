@@ -8,7 +8,7 @@ import { getDb } from "@/server/db";
 import { listMovements, MOVEMENT_GROUPS, type MovementFilters } from "@/server/features/inventory/movement-journal";
 import { BUSINESS_TIME_ZONE } from "@/server/time";
 
-type Search = { from?: string; to?: string; locationId?: string; q?: string; type?: string; source?: string; page?: string };
+type Search = { from?: string; to?: string; locationId?: string; q?: string; type?: string; sign?: string; source?: string; page?: string };
 
 function query(search: Search, patch: Partial<Search> = {}) {
   const params = new URLSearchParams();
@@ -60,6 +60,9 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
         </label>
         <label>ტიპი
           <ComboBox name="type" defaultValue={search.type ?? ""} options={[{ value: "", label: "ყველა ტიპი" }, ...MOVEMENT_GROUPS.map((group) => ({ value: group.code, label: group.label }))]} />
+        </label>
+        <label>მიმართულება
+          <ComboBox name="sign" defaultValue={search.sign === "in" || search.sign === "out" ? search.sign : ""} options={[{ value: "", label: "ორივე" }, { value: "in", label: "შემოსვლა" }, { value: "out", label: "გასვლა" }]} />
         </label>
         <label>აითემი<input name="q" defaultValue={search.q ?? ""} placeholder="შიდა კოდი, SKU ან სახელი" /></label>
         <button type="submit" className="secondary">გაფილტვრა</button>

@@ -982,6 +982,8 @@ const BUILDERS = {
       phone: url.searchParams.get("phone") ?? undefined,
       web: url.searchParams.get("web") ?? undefined,
       verified: url.searchParams.get("verified") ?? undefined,
+      from: url.searchParams.get("from") ?? undefined,
+      to: url.searchParams.get("to") ?? undefined,
     }),
   quotes: (actor: Actor) => quotesWorkbook(actor),
   invoices: (actor: Actor) => invoicesWorkbook(actor),

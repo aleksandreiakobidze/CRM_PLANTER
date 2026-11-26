@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CustomerBoard } from "@/components/customer-board";
 import { CustomerFilters } from "@/components/customer-filters";
+import { PeriodNote } from "@/components/period-note";
 import { X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +22,7 @@ import {
   type CustomerSort,
 } from "@/server/features/crm/customer-list";
 import { placeOption } from "@/server/features/crm/place-terms";
+import { listRange } from "@/server/features/reports/report-kit";
 import { PRIORITY, RELATIONSHIP, statusBadge } from "@/server/labels";
 import { displayPhone, primaryPhone } from "@/server/phone";
 import { formatDateOnly, formatGeorgianShortDate, tbilisiDateString } from "@/server/time";
@@ -132,6 +134,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const panelCount = chips.filter((chip) => chip.key !== "q").length;
   const active = Object.values(filters).some(Boolean);
   const today = tbilisiDateString();
+  const created = listRange(filters);
   const from = found === 0 ? 0 : (page - 1) * CUSTOMER_PAGE_SIZE + 1;
   const to = (page - 1) * CUSTOMER_PAGE_SIZE + customers.length;
 
@@ -154,9 +157,18 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
+      {created ? (
+        <PeriodNote
+          from={created.from}
+          to={created.to}
+          text="ახალი კლიენტი"
+          clearHref={hrefWith("/crm/customers", { ...withoutKey(withoutKey(filterParams, "from"), "to"), ...sortParams })}
+        />
+      ) : null}
+
       <CustomerFilters
         filters={filters}
-        keep={sortParams}
+        keep={{ ...sortParams, ...(filters.from ? { from: filters.from } : {}), ...(filters.to ? { to: filters.to } : {}) }}
         activeCount={panelCount}
         groups={[
           {

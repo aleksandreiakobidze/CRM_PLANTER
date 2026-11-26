@@ -2140,6 +2140,21 @@ button.cal-close:hover { background: var(--color-muted); color: var(--color-fore
 }
 .report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .report-cards > .card { display: grid; gap: 4px; padding: 14px 18px; }
+a.card.metric, .report-cards > a.card, .report-funnel > a { text-decoration: none; color: inherit; }
+a.card.metric:hover, .report-cards > a.card:hover, .report-funnel > a:hover { border-color: var(--ink); }
+.period-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  font-size: 14px;
+}
+.period-note a { color: var(--ink); font-weight: 600; text-decoration: none; }
 .report-cards span { font-size: 12px; color: var(--color-muted-foreground); }
 .report-cards strong { font-size: 22px; font-weight: 600; color: var(--color-foreground); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .report-cards small { font-size: 12px; color: var(--color-muted-foreground); }
@@ -2183,7 +2198,7 @@ button.cal-close:hover { background: var(--color-muted); color: var(--color-fore
   .report-filters button, .report-filters .button { flex: 1 1 100%; }
 }
 .report-funnel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 0 18px 18px; }
-.report-funnel > div { display: grid; gap: 6px; }
+.report-funnel > div, .report-funnel > a { display: grid; gap: 6px; align-content: start; padding: 8px; border-radius: 12px; border: 1px solid transparent; }
 .report-funnel span, .report-funnel small { font-size: 12px; color: var(--color-muted-foreground); }
 .report-funnel strong { font-size: 22px; font-weight: 600; color: var(--color-foreground); font-variant-numeric: tabular-nums; }
 @media (max-width: 799px) {

@@ -27,6 +27,9 @@ export default async function PurchaseReportPage({ searchParams }: { searchParam
   const { totals, breakdowns, period } = data;
   const exportHref = `/export/purchase-report${searchString({ ...search, from: period.from, to: period.to })}`;
   const filtered = Boolean(search.supplierId || search.status);
+  const ordersHref = `/purchases${searchString({ from: period.from, to: period.to })}`;
+  const openHref = `/purchases${searchString({ from: period.from, to: period.to, status: "open" })}`;
+  const receiptsHref = `/inventory/movements${searchString({ from: period.from, to: period.to, type: "purchase" })}`;
 
   return (
     <section className="grid doc">
@@ -46,19 +49,19 @@ export default async function PurchaseReportPage({ searchParams }: { searchParam
 
       <ReportCards
         items={[
-          { label: "შეკვეთა", value: int(totals.orders), hint: `${totals.suppliers} მიმწოდებელი` },
+          { label: "შეკვეთა", value: int(totals.orders), hint: `${totals.suppliers} მიმწოდებელი`, href: ordersHref },
           ...(data.showMoney
             ? [
-                { label: "შეკვეთილი", value: money(totals.ordered), hint: `რაოდენობა ${qty(totals.orderedQty)}` },
-                { label: "მიღებული", value: money(totals.received), hint: `შესრულება ${pct(totals.fulfilment)}` },
-                { label: "დარჩენილი მისაღები", value: money(totals.outstanding), hint: `${totals.openLines} ღია ხაზი` },
-                { label: "დამატებითი ხარჯი", value: money(totals.landed), hint: `შეკვეთილის ${pct(totals.landedShare)}` },
-                { label: "მიღება პერიოდში", value: money(totals.receiptValue), hint: `${totals.receipts} მიღების დოკუმენტი` },
+                { label: "შეკვეთილი", value: money(totals.ordered), hint: `რაოდენობა ${qty(totals.orderedQty)}`, href: ordersHref },
+                { label: "მიღებული", value: money(totals.received), hint: `შესრულება ${pct(totals.fulfilment)}`, href: ordersHref },
+                { label: "დარჩენილი მისაღები", value: money(totals.outstanding), hint: `${totals.openLines} ღია ხაზი`, href: openHref },
+                { label: "დამატებითი ხარჯი", value: money(totals.landed), hint: `შეკვეთილის ${pct(totals.landedShare)}`, href: ordersHref },
+                { label: "მიღება პერიოდში", value: money(totals.receiptValue), hint: `${totals.receipts} მიღების დოკუმენტი`, href: receiptsHref },
               ]
             : [
-                { label: "შეკვეთილი რაოდენობა", value: qty(totals.orderedQty) },
-                { label: "მიღებული რაოდენობა", value: qty(totals.receivedQty), hint: `შესრულება ${pct(totals.fulfilment)}` },
-                { label: "ღია ხაზი", value: int(totals.openLines) },
+                { label: "შეკვეთილი რაოდენობა", value: qty(totals.orderedQty), href: ordersHref },
+                { label: "მიღებული რაოდენობა", value: qty(totals.receivedQty), hint: `შესრულება ${pct(totals.fulfilment)}`, href: ordersHref },
+                { label: "ღია ხაზი", value: int(totals.openLines), href: openHref },
               ]),
         ]}
       />

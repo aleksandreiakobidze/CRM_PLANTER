@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { Fold } from "@/components/fold";
+import { PeriodNote } from "@/components/period-note";
 import { TaskAssignForm } from "@/components/task-assign-form";
 import { TaskBoard } from "@/components/task-board";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { listTasks, myDay } from "@/server/features/crm/customer-service";
+import { searchString, listRange } from "@/server/features/reports/report-kit";
 import { formatDateOnly, tbilisiDateString } from "@/server/time";
 
-export default async function WorkPage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
+export default async function WorkPage({ searchParams }: { searchParams: Promise<{ scope?: string; from?: string; to?: string; open?: string }> }) {
   const actor = await getActor();
   const params = await searchParams;
   const canSeeAll = actor.permissions.has("task.read.all");
   const canWrite = actor.permissions.has("crm.write");
   const scope = params.scope === "all" && canSeeAll ? "all" : "mine";
+  const range = listRange(params);
+  const openOnly = params.open === "1";
   const [day, tasks, customers, members] = await Promise.all([
     myDay(actor),
     listTasks(actor, scope),
@@ -28,6 +32,18 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     }),
   ]);
   const today = tbilisiDateString();
+  const visible = tasks.filter((task) => {
+    if (openOnly && (task.status === "done" || task.status === "cancelled")) return false;
+    if (!range) return true;
+    const at = task.createdAt.getTime();
+    return task.status !== "cancelled" && at >= range.start.getTime() && at < range.end.getTime();
+  });
+  const tabHref = (next: "mine" | "all") => `/work${searchString({
+    scope: next === "all" ? "all" : undefined,
+    from: range?.from,
+    to: range?.to,
+    open: openOnly ? "1" : undefined,
+  })}`;
   const form = canWrite ? (
     <TaskAssignForm
       actorId={actor.userId}
@@ -46,7 +62,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/work"
+            href={tabHref("mine")}
             aria-current={scope === "mine" ? "page" : undefined}
             className={`inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium ${scope === "mine" ? "bg-brand-50 text-brand-500 dark:bg-brand-500/15 dark:text-brand-400" : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/[0.03]"}`}
           >
@@ -54,7 +70,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           </Link>
           {canSeeAll ? (
             <Link
-              href="/work?scope=all"
+              href={tabHref("all")}
               aria-current={scope === "all" ? "page" : undefined}
               className={`inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium ${scope === "all" ? "bg-brand-50 text-brand-500 dark:bg-brand-500/15 dark:text-brand-400" : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/[0.03]"}`}
             >
@@ -63,10 +79,13 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           ) : null}
         </div>
       </div>
+      {range || openOnly ? (
+        <PeriodNote from={range?.from} to={range?.to} text={openOnly ? "ღია დავალება" : "შექმნილი დავალება"} clearHref={scope === "all" ? "/work?scope=all" : "/work"} />
+      ) : null}
       <TaskBoard
         canMove={canWrite}
         actions={form}
-        tasks={tasks.map((task) => {
+        tasks={visible.map((task) => {
           const due = task.dueOn ? formatDateOnly(task.dueOn) : "";
           const status = task.status === "doing" || task.status === "done" || task.status === "cancelled" ? task.status : "open";
           const mine = task.assignments.find((item) => item.userId === actor.userId);

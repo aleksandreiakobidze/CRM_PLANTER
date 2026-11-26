@@ -31,6 +31,9 @@ export default async function RentalReportPage({ searchParams }: { searchParams:
   const { totals, breakdowns, period } = data;
   const exportHref = `/export/rental-report${searchString({ ...search, from: period.from, to: period.to })}`;
   const filtered = Boolean(search.customerId || search.status);
+  const bookingsHref = `/rental${searchString({ from: period.from, to: period.to })}`;
+  const contractsHref = "/maintenance?status=active";
+  const replacementsHref = `/inventory/movements${searchString({ from: period.from, to: period.to, type: "service" })}`;
 
   return (
     <section className="grid doc">
@@ -50,12 +53,12 @@ export default async function RentalReportPage({ searchParams }: { searchParams:
 
       <ReportCards
         items={[
-          { label: "ჯავშანი", value: int(totals.bookings), hint: `${totals.active} აქტიური` },
-          ...(data.showMoney ? [{ label: "გაქირავების შემოსავალი", value: money(totals.revenue), hint: `დეპოზიტი ${money(totals.deposits)}` }] : []),
-          { label: "აქტივების დატვირთვა", value: pct(totals.utilisation), hint: `${totals.assets} აქტივი · ${totals.idle} უმოქმედო` },
-          { label: "მოვლის ხელშეკრულება", value: int(totals.contracts), hint: "აქტიური" },
-          ...(data.showMoney ? [{ label: "მოვლის თვიური შემოსავალი", value: money(totals.mrr), hint: "აქტიური ხელშეკრულებები" }] : []),
-          { label: "შეცვლილი მცენარე", value: qty(totals.replacements), hint: totals.replacementCost ? `თვითღირებულება ${money(totals.replacementCost)}` : "პერიოდში" },
+          { label: "ჯავშანი", value: int(totals.bookings), hint: `${totals.active} აქტიური`, href: bookingsHref },
+          ...(data.showMoney ? [{ label: "გაქირავების შემოსავალი", value: money(totals.revenue), hint: `დეპოზიტი ${money(totals.deposits)}`, href: bookingsHref }] : []),
+          { label: "აქტივების დატვირთვა", value: pct(totals.utilisation), hint: `${totals.assets} აქტივი · ${totals.idle} უმოქმედო`, href: bookingsHref },
+          { label: "მოვლის ხელშეკრულება", value: int(totals.contracts), hint: "აქტიური", href: contractsHref },
+          ...(data.showMoney ? [{ label: "მოვლის თვიური შემოსავალი", value: money(totals.mrr), hint: "აქტიური ხელშეკრულებები", href: contractsHref }] : []),
+          { label: "შეცვლილი მცენარე", value: qty(totals.replacements), hint: totals.replacementCost ? `თვითღირებულება ${money(totals.replacementCost)}` : "პერიოდში", href: replacementsHref },
         ]}
       />
 

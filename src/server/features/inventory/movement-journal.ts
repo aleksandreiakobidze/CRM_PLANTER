@@ -39,6 +39,7 @@ export type MovementFilters = {
   locationId?: string;
   q?: string;
   type?: string;
+  sign?: string;
   source?: string;
   page?: number;
 };
@@ -63,6 +64,7 @@ export function movementWhere(organizationId: string, filters: MovementFilters):
     ...(filters.source ? { sourceId: filters.source } : {}),
     ...(filters.locationId ? { locationId: filters.locationId } : {}),
     ...(group ? { movementType: { in: group.types } } : {}),
+    ...(filters.sign === "in" ? { quantity: { gt: 0 } } : filters.sign === "out" ? { quantity: { lt: 0 } } : {}),
     ...(from || to
       ? {
           occurredAt: {

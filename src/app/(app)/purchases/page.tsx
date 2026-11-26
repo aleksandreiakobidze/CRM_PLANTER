@@ -1,19 +1,30 @@
 ﻿import Link from "next/link";
 import { BoundForm } from "@/components/bound-form";
 import { docDate, docMoney } from "@/components/doc-view";
+import { PeriodNote } from "@/components/period-note";
 import { RecordList } from "@/components/record-list";
 import { Badge } from "@/components/ui/badge";
 import { createSupplierAction } from "@/server/actions/ops-actions";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
+import { PURCHASE_STATUS_LABEL } from "@/server/features/reports/purchase-report";
+import { listRange } from "@/server/features/reports/report-kit";
 import { docStatus } from "@/server/labels";
 import { D } from "@/server/money";
 
-export default async function PurchasesPage() {
+export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; status?: string }> }) {
   const actor = await getActor();
+  const params = await searchParams;
+  const range = listRange(params);
+  const open = params.status === "open";
+  const named = params.status && PURCHASE_STATUS_LABEL[params.status] ? params.status : "";
   const [orders, suppliers] = await Promise.all([
     getDb().purchaseOrder.findMany({
-      where: { organizationId: actor.organizationId },
+      where: {
+        organizationId: actor.organizationId,
+        ...(range ? { createdAt: { gte: range.start, lt: range.end } } : {}),
+        ...(open ? { status: { in: ["ordered", "partial"] } } : named ? { status: named } : range ? { status: { not: "cancelled" } } : {}),
+      },
       include: { supplier: true, lines: true },
       orderBy: { createdAt: "desc" },
     }),
@@ -27,6 +38,14 @@ export default async function PurchasesPage() {
           <Link className="button" href="/purchases/new">ახალი PO</Link>
         </div>
       </div>
+      {range || open || named ? (
+        <PeriodNote
+          from={range?.from}
+          to={range?.to}
+          text={open ? "ღია შეკვეთა" : named ? PURCHASE_STATUS_LABEL[named] : undefined}
+          clearHref="/purchases"
+        />
+      ) : null}
       <div className="card">
         <h2>მიმწოდებელი</h2>
         <BoundForm action={createSupplierAction} label="შენახვა">
