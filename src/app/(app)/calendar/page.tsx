@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { formatInTimeZone } from "date-fns-tz";
 import { MonthCalendar, type CalendarChip, type CalendarDay } from "@/components/month-calendar";
 import { getActor } from "@/server/auth/session";
@@ -8,6 +7,10 @@ import { addDaysIso, BUSINESS_TIME_ZONE, formatDateOnly, monthKey, parseDateOnly
 
 const TASK_STATUS: Record<string, string> = { open: "გასაკეთებელი", doing: "მიმდინარე", done: "შესრულებული" };
 const RENTAL_STATUS: Record<string, string> = { confirmed: "დადასტურებული", out: "გაცემული", returned: "დაბრუნებული", draft: "დრაფტი" };
+
+function dotted(iso: string) {
+  return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+}
 
 function taskChip(task: {
   id: string;
@@ -20,23 +23,24 @@ function taskChip(task: {
   attachments: { id: string; fileName: string }[];
 }, today: string): CalendarChip {
   const due = task.dueOn ? formatDateOnly(task.dueOn) : "";
+  const late = Boolean(due && due < today);
   const people = task.assignments.map((item) => `${item.user.name}${item.status === "done" ? " · შესრულებული" : ""}`).join(", ");
   return {
     id: task.id,
     kind: "task",
     label: task.title,
     title: task.title,
-    late: Boolean(due && due < today),
-    lines: [
-      TASK_STATUS[task.status] ?? task.status,
-      due ? (due < today ? `ვადაგადაცილებული · ${due}` : due) : "ვადის გარეშე",
-      task.customer?.name ?? "კლიენტის გარეშე",
-      task.description?.trim() || "",
-      people,
-    ].filter(Boolean),
+    late,
+    details: [
+      { label: "სტატუსი", value: TASK_STATUS[task.status] ?? task.status },
+      { label: "ვადა", value: due ? (late ? `${dotted(due)} · ვადაგადაცილებული` : dotted(due)) : "ვადის გარეშე" },
+      { label: "კლიენტი", value: task.customer?.name ?? "კლიენტის გარეშე" },
+      ...(people ? [{ label: "შემსრულებელი", value: people }] : []),
+      ...(task.description?.trim() ? [{ label: "აღწერა", value: task.description.trim() }] : []),
+    ],
     files: task.attachments.map((file) => ({ id: file.id, name: file.fileName })),
     href: `/work/${task.id}`,
-    hrefLabel: task.customer ? "კლიენტის ბარათი" : "დაფა",
+    hrefLabel: "დავალების გახსნა",
   };
 }
 
@@ -78,6 +82,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         OR: [{ dueOn: null }, { dueOn: { gte: parseDateOnly(from), lte: parseDateOnly(to) } }],
       },
       include: { customer: true, assignments: { include: { user: true } }, attachments: true },
+      orderBy: { createdAt: "asc" },
     }),
     getDb().rentalBooking.findMany({
       where: {
@@ -86,6 +91,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         endOn: { gte: parseDateOnly(from) },
       },
       include: { customer: true },
+      orderBy: { startOn: "asc" },
     }),
     getDb().excursionBooking.findMany({
       where: {
@@ -94,42 +100,58 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         startsAt: { gte: zonedDateTime(from, "00:00"), lt: zonedDateTime(addDaysIso(to, 1), "00:00") },
       },
       include: { customer: true, program: true },
+      orderBy: { startsAt: "asc" },
     }),
   ]);
-  const days: CalendarDay[] = cells.map((iso) => {
+  const days: CalendarDay[] = cells.map((iso, index) => {
+    const weekStart = index % 7 === 0;
     const chips: CalendarChip[] = [
+      ...rentals.filter((booking) => formatDateOnly(booking.startOn) <= iso && iso <= formatDateOnly(booking.endOn)).map((booking): CalendarChip => {
+        const startIso = formatDateOnly(booking.startOn);
+        const endIso = formatDateOnly(booking.endOn);
+        const first = iso === startIso;
+        const last = iso === endIso;
+        return {
+          id: booking.id,
+          kind: "rental",
+          label: booking.customer.name,
+          title: booking.number,
+          span: first && last ? "single" : first ? "start" : last ? "end" : "mid",
+          showLabel: first || weekStart,
+          details: [
+            { label: "კლიენტი", value: booking.customer.name },
+            { label: "პერიოდი", value: `${dotted(startIso)} – ${dotted(endIso)} · ${booking.billingDays} დღე` },
+            { label: "თანხა", value: `${booking.total.toString()} ₾` },
+            { label: "დეპოზიტი", value: `${booking.depositAmount.toString()} ₾` },
+            { label: "სტატუსი", value: RENTAL_STATUS[booking.status] ?? booking.status },
+          ],
+          href: `/rental/${booking.id}`,
+          hrefLabel: "ჯავშნის გახსნა",
+        };
+      }),
+      ...excursions.filter((booking) => formatInTimeZone(booking.startsAt, BUSINESS_TIME_ZONE, "yyyy-MM-dd") === iso).map((booking): CalendarChip => {
+        const start = formatInTimeZone(booking.startsAt, BUSINESS_TIME_ZONE, "HH:mm");
+        const end = formatInTimeZone(booking.endsAt, BUSINESS_TIME_ZONE, "HH:mm");
+        return {
+          id: booking.id,
+          kind: "excursion",
+          label: booking.customer.name,
+          title: booking.number,
+          time: start,
+          movable: booking.status !== "completed",
+          details: [
+            { label: "კლიენტი", value: booking.customer.name },
+            { label: "დრო", value: `${start}–${end}` },
+            { label: "პროგრამა", value: booking.note.trim() || booking.program?.nameKa || "ექსკურსია" },
+            { label: "ბავშვები", value: String(booking.plannedChildren) },
+            { label: "ფოტო", value: photoAllowedLabel(booking.photoAllowed) },
+            { label: "სტატუსი", value: excursionStatusLabel(booking.status) },
+          ],
+          href: `/excursions/${booking.id}`,
+          hrefLabel: "ჯავშნის გახსნა",
+        };
+      }),
       ...tasks.filter((task) => task.dueOn && formatDateOnly(task.dueOn) === iso).map((task) => taskChip(task, today)),
-      ...rentals.filter((booking) => formatDateOnly(booking.startOn) <= iso && iso <= formatDateOnly(booking.endOn)).map((booking) => ({
-        id: booking.id,
-        kind: "rental" as const,
-        label: `გაქირავება · ${booking.customer.name}`,
-        title: booking.number,
-        lines: [
-          booking.customer.name,
-          `${formatDateOnly(booking.startOn)} – ${formatDateOnly(booking.endOn)} · ${booking.billingDays} დღე`,
-          `${booking.total.toString()} ₾ · დეპოზიტი ${booking.depositAmount.toString()} ₾`,
-          RENTAL_STATUS[booking.status] ?? booking.status,
-        ],
-        href: `/rental/${booking.id}`,
-        hrefLabel: "ჯავშნის გახსნა",
-      })),
-      ...excursions.filter((booking) => formatInTimeZone(booking.startsAt, BUSINESS_TIME_ZONE, "yyyy-MM-dd") === iso).map((booking) => ({
-        id: booking.id,
-        kind: "excursion" as const,
-        label: `ექსკურსია · ${booking.customer.name}`,
-        title: booking.number,
-        movable: booking.status !== "completed",
-        lines: [
-          booking.customer.name,
-          booking.note.trim() || booking.program?.nameKa || "ექსკურსია",
-          `${formatInTimeZone(booking.startsAt, BUSINESS_TIME_ZONE, "HH:mm")}–${formatInTimeZone(booking.endsAt, BUSINESS_TIME_ZONE, "HH:mm")}`,
-          `ბავშვები: ${booking.plannedChildren}`,
-          photoAllowedLabel(booking.photoAllowed),
-          excursionStatusLabel(booking.status),
-        ],
-        href: `/excursions/${booking.id}`,
-        hrefLabel: "ჯავშნის გახსნა",
-      })),
     ];
     return { iso, inMonth: iso.startsWith(month), chips };
   });
@@ -137,17 +159,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [year, monthNumber] = month.split("-").map(Number);
   return (
     <section className="grid">
-      <div className="page-head">
-        <div className="row">
-          <h1>{MONTHS[monthNumber - 1]} {year}</h1>
-          <div className="actions">
-            <Link className="button secondary" href={`/calendar?month=${shiftMonth(month, -1)}`}>წინა</Link>
-            <Link className="button secondary" href={`/calendar?month=${current}`}>დღეს</Link>
-            <Link className="button secondary" href={`/calendar?month=${shiftMonth(month, 1)}`}>შემდეგი</Link>
-          </div>
-        </div>
-      </div>
-      <MonthCalendar today={today} days={days} unscheduled={unscheduled} />
+      <MonthCalendar
+        title={`${MONTHS[monthNumber - 1]} ${year}`}
+        nav={{ prev: `/calendar?month=${shiftMonth(month, -1)}`, today: `/calendar?month=${current}`, next: `/calendar?month=${shiftMonth(month, 1)}`, isCurrent: month === current }}
+        today={today}
+        days={days}
+        unscheduled={unscheduled}
+      />
     </section>
   );
 }
