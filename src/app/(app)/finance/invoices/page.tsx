@@ -1,16 +1,21 @@
 import Link from "next/link";
 import { RecordList } from "@/components/record-list";
+import { importPlanterFinancialsAction } from "@/server/actions/finance-actions";
+import { can } from "@/server/auth/permissions";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { D, moneyText } from "@/server/money";
 import { docStatus } from "@/server/labels";
 import { Badge } from "@/components/ui/badge";
 import { docDate } from "@/components/doc-view";
+import { financeSheetApplied } from "@/server/features/finance/import-planter-financials";
 import { loadInvoiceSources } from "@/server/features/finance/invoice-source";
 
-export default async function InvoicesPage() {
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ sheet?: string }> }) {
   const actor = await getActor();
   if (!actor.permissions.has("finance.read")) return <p>ფინანსებზე წვდომა არ გაქვთ.</p>;
+  const params = await searchParams;
+  const sheetApplied = await financeSheetApplied(actor.organizationId);
   const invoices = await getDb().invoice.findMany({
     where: { organizationId: actor.organizationId },
     include: { customer: true, order: true, allocations: true },
@@ -26,6 +31,12 @@ export default async function InvoicesPage() {
           <Link className="button secondary" href="/finance/bank">ბანკის ამონაწერი</Link>
         </div>
       </div>
+      {params.sheet ? <p className="ok">ფინანსური ფურცელი შეტანილია.</p> : null}
+      {can(actor, "finance.write") && !sheetApplied ? (
+        <form action={importPlanterFinancialsAction}>
+          <button type="submit">ფინანსური ფურცლის შეტანა</button>
+        </form>
+      ) : null}
       <RecordList
         storageKey="invoices"
         empty="ინვოისი ჯერ არ არის."
