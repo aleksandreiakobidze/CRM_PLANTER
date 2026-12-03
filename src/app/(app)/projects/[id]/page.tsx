@@ -22,7 +22,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   return (
     <section className="grid">
       <div className="page-head">
-        <Link className="back" href="/projects">გამწვანება</Link>
+        <Link className="back" href="/projects">პროექტები</Link>
         <h1>{project.number}</h1>
         <p>{project.customer.name} · {project.status}</p>
       </div>

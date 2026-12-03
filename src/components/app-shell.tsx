@@ -93,7 +93,7 @@ const GROUPS: { title: string; links: [string, string][] }[] = [
   {
     title: "სერვისი",
     links: [
-      ["/projects", "გამწვანება"],
+      ["/projects", "პროექტები"],
       ["/delivery", "მიწოდება"],
       ["/maintenance", "მოვლა"],
       ["/excursions", "ექსკურსიები"],

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BoundForm } from "@/components/bound-form";
 import { ComboBox } from "@/components/combo-box";
+import { ProjectLineEditor } from "@/components/project-line-editor";
 import { customerOption } from "@/lib/customer-option";
 import { createProjectAction } from "@/server/actions/ops-actions";
 import { getActor } from "@/server/auth/session";
@@ -15,9 +16,9 @@ export default async function NewProjectPage() {
   return (
     <section className="card">
       <div className="page-head">
-        <Link className="back" href="/projects">გამწვანება</Link>
+        <Link className="back" href="/projects">პროექტები</Link>
         <h1>ახალი პროექტი</h1>
-        <p>დათვალიერების შენიშვნა, სინათლე და ბიუჯეტის ხაზი. ფაქტი ცალკე Expense-ით იწერება.</p>
+        <p>ობიექტი, სინათლე და განფასების ხაზები. ჯამი ხაზებიდან ითვლება. ფაქტობრივი ხარჯი ბარათზე იწერება.</p>
       </div>
       <BoundForm action={createProjectAction} label="შენახვა">
         <input type="hidden" name="postingKey" value={crypto.randomUUID()} />
@@ -26,19 +27,7 @@ export default async function NewProjectPage() {
         </label>
         <label>ობიექტი / ზომები<textarea name="siteNotes" /></label>
         <label>სინათლე<textarea name="lightNotes" /></label>
-        <label>ხაზის ტიპი
-          <ComboBox
-            name="kind"
-            options={[
-              { value: "material", label: "მასალა" },
-              { value: "labor", label: "სამუშაო" },
-              { value: "transport", label: "ტრანსპორტი" },
-            ]}
-          />
-        </label>
-        <label>აღწერა<input name="description" required /></label>
-        <label>რაოდენობა<input name="quantity" defaultValue="1" /></label>
-        <label>თანხა<input name="amount" required defaultValue="0" /></label>
+        <ProjectLineEditor />
       </BoundForm>
     </section>
   );

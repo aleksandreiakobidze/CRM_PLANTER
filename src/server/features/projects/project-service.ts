@@ -10,6 +10,58 @@ import { withTx } from "@/server/tx";
 
 const LINE_KINDS = new Set(["material", "labor", "transport"]);
 
+export type ProjectLineInput = { kind: string; description: string; quantity?: string; amount: string };
+
+export function parseProjectLines(raw: string): ProjectLineInput[] {
+  let rows: unknown;
+  try {
+    rows = JSON.parse(raw || "[]");
+  } catch {
+    throw new BusinessError("ხაზები არასწორია", "validation");
+  }
+  if (!Array.isArray(rows)) throw new BusinessError("ხაზები არასწორია", "validation");
+  return rows.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const source = row as Record<string, unknown>;
+    const description = String(source.description ?? "").trim();
+    const amount = String(source.amount ?? "").trim();
+    if (!description && !amount) return [];
+    return [{
+      kind: String(source.kind ?? "material"),
+      description,
+      quantity: String(source.quantity ?? "1"),
+      amount: amount || "0",
+    }];
+  });
+}
+
+function userDecimal(value: string | undefined, fallback: string) {
+  const text = value?.trim().replace(",", ".") || fallback;
+  try {
+    const amount = new Decimal(text);
+    if (!amount.isFinite()) throw new Error("bad");
+    return amount;
+  } catch {
+    throw new BusinessError("თანხა ან რაოდენობა არასწორია", "validation");
+  }
+}
+
+function pricedLines(lines: ProjectLineInput[]) {
+  return lines.map((line, index) => {
+    if (!LINE_KINDS.has(line.kind)) throw new BusinessError("ხაზის ტიპი უცნობია", "validation");
+    const amount = roundMoney(userDecimal(line.amount, "0"));
+    const quantity = userDecimal(line.quantity, "1");
+    if (amount.lt(0) || quantity.lt(0)) throw new BusinessError("თანხა და რაოდენობა უარყოფითი ვერ იქნება", "validation");
+    return {
+      kind: line.kind,
+      description: line.description.trim() || line.kind,
+      quantity: quantity.toFixed(3),
+      amount: amount.toFixed(2),
+      sort: index,
+    };
+  });
+}
+
 export async function createGreeningProject(
   actor: Actor,
   input: {
@@ -17,7 +69,7 @@ export async function createGreeningProject(
     siteNotes?: string;
     lightNotes?: string;
     postingKey: string;
-    lines: { kind: string; description: string; quantity?: string; amount: string }[];
+    lines: ProjectLineInput[];
   },
 ) {
   requirePermission(actor, "sales.write");
@@ -30,17 +82,7 @@ export async function createGreeningProject(
         where: { id: input.customerId, organizationId: actor.organizationId },
       });
       if (!customer) throw new BusinessError("კლიენტი ვერ მოიძებნა", "not_found");
-      const lines = input.lines.map((line) => {
-        if (!LINE_KINDS.has(line.kind)) throw new BusinessError("ხაზის ტიპი უცნობია", "validation");
-        const amount = roundMoney(D(line.amount));
-        if (amount.lt(0)) throw new BusinessError("თანხა უარყოფითი ვერ იქნება", "validation");
-        return {
-          kind: line.kind,
-          description: line.description.trim() || line.kind,
-          quantity: D(line.quantity ?? "1").toFixed(3),
-          amount: amount.toFixed(2),
-        };
-      });
+      const lines = pricedLines(input.lines).map(({ sort: _sort, ...line }) => line);
       const budget = roundMoney(lines.reduce((sum, line) => sum.plus(D(line.amount)), new Decimal(0)));
       const number = await nextNumber(tx, actor.organizationId, "greening", "GP");
       const project = await tx.greeningProject.create({
@@ -137,4 +179,80 @@ export async function createMaintenanceFromProject(
       referenceUnitPrice: D(line.amount).div(D(line.quantity) || 1).toFixed(4),
     })),
   });
+}
+
+export async function createProjectIdea(
+  actor: Actor,
+  input: { title: string; note?: string; customerId?: string; postingKey?: string; lines: ProjectLineInput[] },
+) {
+  requirePermission(actor, "sales.write");
+  const title = input.title.trim();
+  if (!title) throw new BusinessError("იდეას სათაური სჭირდება", "validation");
+  const lines = pricedLines(input.lines);
+  const postingKey = input.postingKey?.trim() || null;
+  try {
+    return await withTx(async (tx) => {
+      if (postingKey) {
+        const existing = await tx.projectIdea.findUnique({ where: { postingKey } });
+        if (existing) return existing;
+      }
+      const customerId = input.customerId?.trim() || null;
+      if (customerId) {
+        const customer = await tx.customer.findFirst({ where: { id: customerId, organizationId: actor.organizationId } });
+        if (!customer) throw new BusinessError("კლიენტი ვერ მოიძებნა", "not_found");
+      }
+      const idea = await tx.projectIdea.create({
+        data: {
+          organizationId: actor.organizationId,
+          customerId,
+          title,
+          note: input.note?.trim() || null,
+          createdById: actor.userId,
+          postingKey,
+          lines: { create: lines },
+        },
+        include: { lines: true },
+      });
+      await audit(tx, actor, "idea.create", "project_idea", idea.id);
+      return idea;
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error) || !postingKey) throw error;
+    const existing = await getDb().projectIdea.findUnique({ where: { postingKey } });
+    if (!existing) throw error;
+    return existing;
+  }
+}
+
+export async function promoteProjectIdea(actor: Actor, input: { ideaId: string; customerId?: string }) {
+  requirePermission(actor, "sales.write");
+  const idea = await getDb().projectIdea.findFirst({
+    where: { id: input.ideaId, organizationId: actor.organizationId },
+    include: { lines: { orderBy: { sort: "asc" } } },
+  });
+  if (!idea) throw new BusinessError("იდეა ვერ მოიძებნა", "not_found");
+  if (idea.projectId) {
+    const linked = await getDb().greeningProject.findFirst({
+      where: { id: idea.projectId, organizationId: actor.organizationId },
+    });
+    if (linked) return linked;
+  }
+  if (idea.lines.length === 0) throw new BusinessError("პროექტს სჭირდება ერთი ხაზი მაინც", "validation");
+  const customerId = input.customerId?.trim() || idea.customerId || "";
+  const project = await createGreeningProject(actor, {
+    customerId,
+    siteNotes: idea.note ?? undefined,
+    postingKey: `idea:${idea.id}`,
+    lines: idea.lines.map((line) => ({
+      kind: line.kind,
+      description: line.description,
+      quantity: line.quantity.toString(),
+      amount: line.amount.toString(),
+    })),
+  });
+  await getDb().projectIdea.update({
+    where: { id: idea.id },
+    data: { status: "promoted", projectId: project.id, customerId: project.customerId },
+  });
+  return project;
 }

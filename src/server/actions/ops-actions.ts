@@ -27,6 +27,9 @@ import { bookEvent, createCampaign, logCampaignTemplate, setCampaignActuals } fr
 import {
   createGreeningProject,
   createMaintenanceFromProject,
+  createProjectIdea,
+  parseProjectLines,
+  promoteProjectIdea,
   recordProjectExpense,
   setProjectStatus,
 } from "@/server/features/projects/project-service";
@@ -269,14 +272,40 @@ export async function createProjectAction(_prev: ActionState, formData: FormData
       siteNotes: String(formData.get("siteNotes") ?? ""),
       lightNotes: String(formData.get("lightNotes") ?? ""),
       postingKey: String(formData.get("postingKey") ?? crypto.randomUUID()),
-      lines: [
-        {
-          kind: String(formData.get("kind") ?? "material"),
-          description: String(formData.get("description") ?? ""),
-          quantity: String(formData.get("quantity") ?? "1"),
-          amount: String(formData.get("amount") ?? "0"),
-        },
-      ],
+      lines: parseProjectLines(String(formData.get("lines") ?? "")),
+    });
+    revalidatePath("/projects");
+    redirect(`/projects/${project.id}`);
+  } catch (error) {
+    rethrowRedirect(error);
+    return { ok: false, message: publicMessage(error) };
+  }
+}
+
+export async function createIdeaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await getActor();
+    await createProjectIdea(actor, {
+      title: String(formData.get("title") ?? ""),
+      note: String(formData.get("note") ?? ""),
+      customerId: String(formData.get("customerId") ?? ""),
+      postingKey: String(formData.get("postingKey") ?? crypto.randomUUID()),
+      lines: parseProjectLines(String(formData.get("lines") ?? "")),
+    });
+    revalidatePath("/projects");
+    redirect("/projects?view=ideas");
+  } catch (error) {
+    rethrowRedirect(error);
+    return { ok: false, message: publicMessage(error) };
+  }
+}
+
+export async function promoteIdeaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await getActor();
+    const project = await promoteProjectIdea(actor, {
+      ideaId: String(formData.get("ideaId") ?? ""),
+      customerId: String(formData.get("customerId") ?? ""),
     });
     revalidatePath("/projects");
     redirect(`/projects/${project.id}`);
@@ -290,6 +319,7 @@ export async function projectStatusAction(projectId: string, status: "quoted" | 
   const actor = await getActor();
   await setProjectStatus(actor, projectId, status);
   revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/projects");
 }
 
 export async function projectExpenseAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

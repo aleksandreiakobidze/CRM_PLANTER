@@ -51,6 +51,7 @@ export async function countPurgeGroups(actor: Actor): Promise<Record<PurgeGroup,
     deliveries,
     batches,
     projects,
+    ideas,
     campaigns,
     chats,
     sequences,
@@ -73,6 +74,7 @@ export async function countPurgeGroups(actor: Actor): Promise<Record<PurgeGroup,
     db.deliveryTask.count({ where: org }),
     db.growthBatch.count({ where: org }),
     db.greeningProject.count({ where: org }),
+    db.projectIdea.count({ where: org }),
     db.campaign.count({ where: org }),
     db.chatThread.count({ where: org }),
     db.documentSequence.count({ where: org }),
@@ -86,7 +88,7 @@ export async function countPurgeGroups(actor: Actor): Promise<Record<PurgeGroup,
     places,
     stock,
     purchases,
-    operations: rentals + contracts + excursions + events + deliveries + batches + projects,
+    operations: rentals + contracts + excursions + events + deliveries + batches + projects + ideas,
     marketing: campaigns,
     chat: chats,
     sequences,
@@ -227,6 +229,11 @@ async function purgeOperations(tx: Tx, organizationId: string) {
   if (routes.length) await tx.routeStop.deleteMany({ where: { routeId: { in: routes.map((item) => item.id) } } });
   await tx.route.deleteMany({ where: org });
   await tx.deliveryTask.deleteMany({ where: org });
+  const ideas = await tx.projectIdea.findMany({ where: org, select: { id: true } });
+  if (ideas.length) {
+    await tx.projectIdeaLine.deleteMany({ where: { ideaId: { in: ideas.map((item) => item.id) } } });
+  }
+  await tx.projectIdea.deleteMany({ where: org });
   const projects = await tx.greeningProject.findMany({ where: org, select: { id: true } });
   if (projects.length) {
     await tx.greeningProjectLine.deleteMany({ where: { projectId: { in: projects.map((item) => item.id) } } });

@@ -80,6 +80,7 @@ model Organization {
   greenhouseTasks    GreenhouseTask[]
   inventoryCounts    InventoryCount[]
   greeningProjects   GreeningProject[]
+  projectIdeas       ProjectIdea[]
   deliveryTasks      DeliveryTask[]
   routes             Route[]
   campaigns          Campaign[]
@@ -119,6 +120,7 @@ model User {
   integrations    UserIntegration[]
   calendarLinks   CalendarSyncLink[]
   notifications   Notification[]
+  projectIdeas    ProjectIdea[]    @relation("IdeaAuthor")
 
   @@map("users")
 }
@@ -270,6 +272,7 @@ model Customer {
   contracts        MaintenanceContract[]
   excursions       ExcursionBooking[]
   projects         GreeningProject[]
+  projectIdeas     ProjectIdea[]
   deliveryTasks    DeliveryTask[]
   eventBookings    EventBooking[]
   bankImportRows   BankImportRow[]
@@ -1561,9 +1564,10 @@ model GreeningProject {
   postingKey     String   @unique @map("posting_key")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
   lines        GreeningProjectLine[]
+  idea         ProjectIdea?
 
   @@unique([organizationId, number])
   @@map("greening_projects")
@@ -1581,6 +1585,43 @@ model GreeningProjectLine {
 
   @@index([projectId])
   @@map("greening_project_lines")
+}
+
+model ProjectIdea {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  customerId     String?  @map("customer_id")
+  title          String
+  note           String?
+  status         String   @default("open")
+  projectId      String?  @unique @map("project_id")
+  createdById    String?  @map("created_by_id")
+  postingKey     String?  @unique @map("posting_key")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  project      GreeningProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy    User?            @relation("IdeaAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  lines        ProjectIdeaLine[]
+
+  @@index([organizationId, status])
+  @@map("project_ideas")
+}
+
+model ProjectIdeaLine {
+  id          String  @id @default(cuid())
+  ideaId      String  @map("idea_id")
+  kind        String
+  description String
+  quantity    Decimal @default(1) @db.Decimal(18, 3)
+  amount      Decimal @db.Decimal(18, 2)
+  sort        Int     @default(0)
+
+  idea ProjectIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+  @@map("project_idea_lines")
 }
 
 model DeliveryTask {
