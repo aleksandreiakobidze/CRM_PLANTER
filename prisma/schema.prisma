@@ -856,6 +856,7 @@ model Invoice {
   sourceType     String    @map("source_type")
   sourceId       String    @map("source_id")
   draftReason    String?   @map("draft_reason")
+  campaign       String?   @map("campaign")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -865,6 +866,7 @@ model Invoice {
   allocations  PaymentAllocation[]
 
   @@index([organizationId, status, issuedOn])
+  @@index([organizationId, campaign])
   @@map("invoices")
 }
 

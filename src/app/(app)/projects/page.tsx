@@ -3,30 +3,15 @@ import { ChevronDown } from "@/components/icons";
 import { BoundForm } from "@/components/bound-form";
 import { ComboBox } from "@/components/combo-box";
 import { ProjectLineEditor } from "@/components/project-line-editor";
+import { ProjectLines } from "@/components/project-lines";
 import { Badge } from "@/components/ui/badge";
 import { customerOption } from "@/lib/customer-option";
-import { createIdeaAction, promoteIdeaAction } from "@/server/actions/ops-actions";
+import { createIdeaAction, promoteIdeaAction, updateIdeaAction } from "@/server/actions/ops-actions";
 import { can } from "@/server/auth/permissions";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
+import { loadProjectBoard } from "@/server/features/projects/project-board";
 import { D, moneyPrint } from "@/server/money";
-
-const STATUS: Record<string, { label: string; tone: "light" | "primary" | "warning" | "success" }> = {
-  draft: { label: "დრაფტი", tone: "light" },
-  quoted: { label: "შეთავაზება", tone: "primary" },
-  in_progress: { label: "მიმდინარე", tone: "warning" },
-  received: { label: "მიღებული", tone: "success" },
-  closed: { label: "დახურული", tone: "light" },
-};
-
-const VIEWS = [
-  { id: "active", label: "მიმდინარე" },
-  { id: "quoted", label: "შეთავაზება" },
-  { id: "received", label: "მიღებული" },
-  { id: "closed", label: "დახურული" },
-  { id: "all", label: "ყველა" },
-  { id: "ideas", label: "იდეები" },
-] as const;
 
 const KINDS = [
   ["material", "მასალა"],
@@ -34,26 +19,16 @@ const KINDS = [
   ["transport", "ტრანსპორტი"],
 ] as const;
 
-type ViewId = (typeof VIEWS)[number]["id"];
-
 type Line = { kind: string; description: string; quantity: { toString(): string }; amount: { toString(): string } };
-
-function viewOf(value: string | undefined): ViewId {
-  return VIEWS.some((view) => view.id === value) ? (value as ViewId) : "active";
-}
-
-function href(view: ViewId) {
-  return view === "active" ? "/projects" : `/projects?view=${view}`;
-}
-
-function qty(value: { toString(): string }) {
-  const [whole, fraction = ""] = value.toString().split(".");
-  const trimmed = fraction.replace(/0+$/, "");
-  return trimmed ? `${whole}.${trimmed}` : whole;
-}
 
 function money(value: { toString(): string }) {
   return `${moneyPrint(value)} ₾`;
+}
+
+function fieldQty(value: { toString(): string }) {
+  const [whole, fraction = ""] = value.toString().split(".");
+  const trimmed = fraction.replace(/0+$/, "");
+  return trimmed ? `${whole}.${trimmed}` : whole;
 }
 
 function ScopeLines({ lines }: { lines: Line[] }) {
@@ -79,7 +54,7 @@ function ScopeLines({ lines }: { lines: Line[] }) {
                 {group.rows.map((line, index) => (
                   <tr key={`${line.description}-${index}`}>
                     <td>{line.description}</td>
-                    <td>{qty(line.quantity)}</td>
+                    <td>{fieldQty(line.quantity)}</td>
                     <td>{money(line.amount)}</td>
                   </tr>
                 ))}
@@ -96,15 +71,12 @@ function ScopeLines({ lines }: { lines: Line[] }) {
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const actor = await getActor();
   const params = await searchParams;
-  const view = viewOf(params.view);
+  const ideasView = params.view === "ideas";
   const write = can(actor, "sales.write");
+  const canMark = write || can(actor, "finance.write");
   const db = getDb();
-  const [projects, ideas, customers] = await Promise.all([
-    db.greeningProject.findMany({
-      where: { organizationId: actor.organizationId },
-      include: { customer: true, lines: true },
-      orderBy: { createdAt: "desc" },
-    }),
+  const [board, ideas, customers] = await Promise.all([
+    ideasView ? Promise.resolve(null) : loadProjectBoard(actor, canMark),
     db.projectIdea.findMany({
       where: { organizationId: actor.organizationId, status: "open" },
       include: { customer: true, lines: { orderBy: { sort: "asc" } } },
@@ -118,31 +90,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         })
       : Promise.resolve([]),
   ]);
-  const ids = projects.map((project) => project.id);
-  const spentRows = ids.length
-    ? await db.expense.groupBy({
-        by: ["sourceId"],
-        where: { organizationId: actor.organizationId, sourceType: "greening", sourceId: { in: ids } },
-        _sum: { amount: true },
-      })
-    : [];
-  const spent = new Map(spentRows.map((row) => [row.sourceId, D(row._sum.amount ?? 0)]));
-  const open = projects.filter((project) => project.status === "quoted" || project.status === "in_progress");
-  const openBudget = open.reduce((sum, project) => sum.plus(D(project.budgetAmount)), D(0));
-  const openActual = open.reduce((sum, project) => sum.plus(spent.get(project.id) ?? D(0)), D(0));
-  const shown = projects.filter((project) => {
-    if (view === "all" || view === "ideas") return view === "all";
-    if (view === "active") return project.status === "in_progress";
-    return project.status === view;
-  });
-  const counts: Record<ViewId, number> = {
-    active: projects.filter((project) => project.status === "in_progress").length,
-    quoted: projects.filter((project) => project.status === "quoted").length,
-    received: projects.filter((project) => project.status === "received").length,
-    closed: projects.filter((project) => project.status === "closed").length,
-    all: projects.length,
-    ideas: ideas.length,
-  };
   const customerChoices = customers.map(customerOption);
 
   return (
@@ -150,7 +97,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       <div className="row">
         <div className="page-head">
           <h1>პროექტები</h1>
-          <p>ღია სამუშაო: შეთავაზება და მიმდინარე.</p>
+          <p>ხაზი იშლება კლიენტებად, კლიენტი კი თავის ჩანაწერებად.</p>
         </div>
         {write ? (
           <div className="actions">
@@ -158,21 +105,14 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </div>
         ) : null}
       </div>
-      <div className="metrics">
-        <article className="card metric"><h2>ღია</h2><p>{open.length}</p><small>შეთავაზება და მიმდინარე</small></article>
-        <article className="card metric"><h2>განფასება</h2><p>{money(openBudget)}</p><small>ღია პროექტების ჯამი</small></article>
-        <article className="card metric"><h2>ფაქტი</h2><p>{money(openActual)}</p><small>დაფიქსირებული ხარჯი</small></article>
-        <article className="card metric"><h2>სხვაობა</h2><p>{money(openBudget.minus(openActual))}</p><small>განფასება მინუს ფაქტი</small></article>
-      </div>
       <nav className="doc-tabs" aria-label="პროექტების ხედი">
-        {VIEWS.map((item) => (
-          <Link key={item.id} href={href(item.id)} aria-current={view === item.id ? "page" : undefined}>
-            {item.label}
-            <span>{counts[item.id]}</span>
-          </Link>
-        ))}
+        <Link href="/projects" aria-current={ideasView ? undefined : "page"}>პროექტები</Link>
+        <Link href="/projects?view=ideas" aria-current={ideasView ? "page" : undefined}>
+          იდეები
+          <span>{ideas.length}</span>
+        </Link>
       </nav>
-      {view === "ideas" ? (
+      {ideasView ? (
         <>
           {write ? (
             <div className="card">
@@ -189,7 +129,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             </div>
           ) : null}
           {ideas.length === 0 ? (write ? null : <p className="card">იდეა ჯერ არ არის.</p>) : ideas.map((idea) => {
-            const total = idea.lines.reduce((sum, line) => sum.plus(D(line.amount)), D(0));
+            const ideaTotal = idea.lines.reduce((sum, line) => sum.plus(D(line.amount)), D(0));
             return (
               <details key={idea.id} className="project-item">
                 <summary className="project-summary">
@@ -198,12 +138,31 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                     <small>{idea.customer?.name ?? "კლიენტის გარეშე"}</small>
                   </span>
                   <Badge>იდეა</Badge>
-                  <span className="project-figure"><small>განფასება</small><strong>{money(total)}</strong></span>
+                  <span className="project-figure"><small>განფასება</small><strong>{money(ideaTotal)}</strong></span>
                   <ChevronDown className="project-chev" size={18} />
                 </summary>
                 <div className="project-body">
-                  {idea.note ? <p>{idea.note}</p> : null}
-                  <ScopeLines lines={idea.lines} />
+                  {write ? (
+                    <BoundForm action={updateIdeaAction} label="შენახვა">
+                      <input type="hidden" name="ideaId" value={idea.id} />
+                      <label>სათაური<input name="title" required defaultValue={idea.title} /></label>
+                      <label>კლიენტი
+                        <ComboBox name="customerId" defaultValue={idea.customerId ?? ""} options={[{ value: "", label: "კლიენტის გარეშე" }, ...customerChoices]} />
+                      </label>
+                      <label>შენიშვნა<textarea name="note" defaultValue={idea.note ?? ""} /></label>
+                      <ProjectLineEditor initial={idea.lines.map((line) => ({
+                        kind: line.kind,
+                        description: line.description,
+                        quantity: fieldQty(line.quantity),
+                        amount: D(line.amount).toFixed(2),
+                      }))} />
+                    </BoundForm>
+                  ) : (
+                    <>
+                      {idea.note ? <p>{idea.note}</p> : null}
+                      <ScopeLines lines={idea.lines} />
+                    </>
+                  )}
                   {write && idea.lines.length > 0 ? (
                     <BoundForm action={promoteIdeaAction} label="პროექტად ქცევა">
                       <input type="hidden" name="ideaId" value={idea.id} />
@@ -220,33 +179,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             );
           })}
         </>
-      ) : shown.length === 0 ? (
-        <p className="card">ამ ხედში პროექტი არ არის.</p>
-      ) : shown.map((project) => {
-        const actual = spent.get(project.id) ?? D(0);
-        const status = STATUS[project.status] ?? { label: project.status, tone: "light" as const };
-        const over = actual.gt(D(project.budgetAmount));
-        return (
-          <details key={project.id} className="project-item">
-            <summary className="project-summary">
-              <span className="project-who">
-                <strong>{project.customer.name}</strong>
-                <small>{project.number}</small>
-              </span>
-              <Badge variant={status.tone}>{status.label}</Badge>
-              <span className="project-figure"><small>განფასება</small><strong>{money(project.budgetAmount)}</strong></span>
-              <span className={`project-figure${over ? " over" : ""}`}><small>ფაქტი</small><strong>{money(actual)}</strong></span>
-              <ChevronDown className="project-chev" size={18} />
-            </summary>
-            <div className="project-body">
-              {project.siteNotes ? <p>ობიექტი: {project.siteNotes}</p> : null}
-              {project.lightNotes ? <p>სინათლე: {project.lightNotes}</p> : null}
-              <ScopeLines lines={project.lines} />
-              <p><Link href={`/projects/${project.id}`}>ბარათი</Link></p>
-            </div>
-          </details>
-        );
-      })}
+      ) : (
+        <ProjectLines actor={actor} lines={board?.lines ?? []} markChoices={canMark ? board?.markChoices ?? [] : null} />
+      )}
     </section>
   );
 }

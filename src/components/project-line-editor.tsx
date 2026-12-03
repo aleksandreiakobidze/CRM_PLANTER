@@ -10,13 +10,18 @@ const KINDS = [
 ];
 
 type Row = { key: string; kind: string; description: string; quantity: string; amount: string };
+type InitialLine = { kind: string; description: string; quantity: string; amount: string };
 
 function blank(): Row {
   return { key: crypto.randomUUID(), kind: "material", description: "", quantity: "1", amount: "" };
 }
 
-export function ProjectLineEditor() {
-  const [rows, setRows] = useState<Row[]>([blank()]);
+export function ProjectLineEditor({ initial }: { initial?: InitialLine[] }) {
+  const [rows, setRows] = useState<Row[]>(() =>
+    initial && initial.length > 0
+      ? initial.map((line) => ({ key: crypto.randomUUID(), ...line }))
+      : [blank()],
+  );
   const payload = useMemo(
     () => JSON.stringify(rows.map(({ kind, description, quantity, amount }) => ({ kind, description, quantity, amount }))),
     [rows],

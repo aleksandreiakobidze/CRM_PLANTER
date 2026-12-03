@@ -224,6 +224,41 @@ export async function createProjectIdea(
   }
 }
 
+export async function updateProjectIdea(
+  actor: Actor,
+  input: { ideaId: string; title: string; note?: string; customerId?: string; lines: ProjectLineInput[] },
+) {
+  requirePermission(actor, "sales.write");
+  const title = input.title.trim();
+  if (!title) throw new BusinessError("იდეას სათაური სჭირდება", "validation");
+  const lines = pricedLines(input.lines);
+  const customerId = input.customerId?.trim() || null;
+  return withTx(async (tx) => {
+    const idea = await tx.projectIdea.findFirst({
+      where: { id: input.ideaId, organizationId: actor.organizationId },
+    });
+    if (!idea) throw new BusinessError("იდეა ვერ მოიძებნა", "not_found");
+    if (idea.status !== "open" || idea.projectId) throw new BusinessError("იდეა უკვე პროექტია", "invalid_state");
+    if (customerId) {
+      const customer = await tx.customer.findFirst({ where: { id: customerId, organizationId: actor.organizationId } });
+      if (!customer) throw new BusinessError("კლიენტი ვერ მოიძებნა", "not_found");
+    }
+    await tx.projectIdeaLine.deleteMany({ where: { ideaId: idea.id } });
+    const updated = await tx.projectIdea.update({
+      where: { id: idea.id },
+      data: {
+        title,
+        note: input.note?.trim() || null,
+        customerId,
+        lines: { create: lines },
+      },
+      include: { lines: true },
+    });
+    await audit(tx, actor, "idea.update", "project_idea", idea.id);
+    return updated;
+  });
+}
+
 export async function promoteProjectIdea(actor: Actor, input: { ideaId: string; customerId?: string }) {
   requirePermission(actor, "sales.write");
   const idea = await getDb().projectIdea.findFirst({

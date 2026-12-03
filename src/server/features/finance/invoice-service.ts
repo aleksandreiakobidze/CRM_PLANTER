@@ -1,5 +1,4 @@
-import type { Actor } from "@/server/auth/permissions";
-import { requirePermission } from "@/server/auth/permissions";
+import { can, requirePermission, type Actor } from "@/server/auth/permissions";
 import { audit } from "@/server/audit";
 import { getDb, type Tx } from "@/server/db";
 import { BusinessError, isUniqueViolation } from "@/server/errors";
@@ -663,4 +662,22 @@ export function formatInvoiceDate(value: Date | null): string {
 
 export function moneyLabel(value: { toString(): string }): string {
   return moneyText(D(value));
+}
+
+export async function setInvoiceCampaign(actor: Actor, invoiceId: string, campaign: "new_year" | null) {
+  if (!can(actor, "sales.write") && !can(actor, "finance.write")) {
+    throw new BusinessError("ამ მოქმედების უფლება არ გაქვთ", "forbidden");
+  }
+  return withTx(async (tx) => {
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, organizationId: actor.organizationId },
+    });
+    if (!invoice) throw new BusinessError("ინვოისი ვერ მოიძებნა", "not_found");
+    const updated = await tx.invoice.update({
+      where: { id: invoice.id },
+      data: { campaign },
+    });
+    await audit(tx, actor, campaign ? "invoice.campaign" : "invoice.campaign.clear", "invoice", invoice.id);
+    return updated;
+  });
 }

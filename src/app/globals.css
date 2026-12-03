@@ -2212,22 +2212,27 @@ a.card.metric:hover, .report-cards > a.card:hover, .report-funnel > a:hover { bo
 .project-item > summary { list-style: none; }
 .project-item > summary::-webkit-details-marker { display: none; }
 .project-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) auto auto auto auto;
-  gap: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 12px 16px;
   padding: 14px 16px;
   cursor: pointer;
 }
-.project-who { display: grid; gap: 2px; min-width: 0; }
+.project-who { flex: 1 1 180px; display: grid; gap: 2px; min-width: 0; }
 .project-who strong, .project-figure strong { color: var(--color-foreground); }
 .project-who small, .project-figure small { color: var(--color-muted-foreground); }
 .project-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-figure { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; }
 .project-figure.over strong { color: #b42318; }
-.project-chev { color: var(--color-muted-foreground); justify-self: end; transition: transform .15s; }
-.project-item[open] .project-chev { transform: rotate(180deg); }
+.project-chev { color: var(--color-muted-foreground); transition: transform .15s; }
+.project-item[open] > summary .project-chev { transform: rotate(180deg); }
 .project-body { display: grid; gap: 14px; padding: 0 16px 16px; }
+.project-customers { display: grid; gap: 10px; }
+.project-group { display: grid; gap: 10px; }
+.project-group > h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--color-muted-foreground); }
+.project-scope.project-docs table td:nth-child(2),
+.project-scope.project-docs table td:nth-child(3) { text-align: left; white-space: nowrap; }
 .card .lines, .project-scope { overflow-x: auto; }
 .project-scope { display: grid; gap: 14px; }
 .project-scope-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
@@ -2235,7 +2240,9 @@ a.card.metric:hover, .report-cards > a.card:hover, .report-funnel > a:hover { bo
 .project-scope table td:last-child, .project-scope table td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .project-total { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 799px) {
-  .project-summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .project-summary > * { order: 3; }
+  .project-who { order: 1; flex-basis: calc(100% - 36px); }
+  .project-chev { order: 2; }
   .project-figure { justify-items: start; }
 }
 @media (prefers-reduced-motion: reduce) {

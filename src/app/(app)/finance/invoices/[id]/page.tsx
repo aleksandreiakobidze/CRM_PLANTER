@@ -4,7 +4,9 @@ import { BoundForm } from "@/components/bound-form";
 import { ComboBox } from "@/components/combo-box";
 import { DocFacts, DocHeader, DocLines, DocSection, docDate, docMoney } from "@/components/doc-view";
 import { PostingForm } from "@/components/posting-form";
+import { markNewYearAction } from "@/server/actions/ops-actions";
 import { paymentAction, postDraftInvoiceAction } from "@/server/actions/work-actions";
+import { can } from "@/server/auth/permissions";
 import { getActor } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { invoiceBalance } from "@/server/features/finance/invoice-service";
@@ -52,6 +54,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     return left.payment.createdAt.getTime() - right.payment.createdAt.getTime();
   });
   const remaining = balance.remaining.gt(0);
+  const canMark = can(actor, "sales.write") || can(actor, "finance.write");
+  const newYear = invoice.campaign === "new_year";
   const draft = invoice.status === "draft";
   const paid = invoice.status === "posted" && D(invoice.total).gt(0) && !remaining;
   const status = paid ? docStatus("invoice", "paid") : docStatus("invoice", invoice.status);
@@ -89,6 +93,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           { label: "ჯამი", value: docMoney(balance.total, invoice.currency) },
           { label: "დაფარული", value: docMoney(balance.allocated, invoice.currency) },
           { label: "დარჩენილი", value: docMoney(balance.remaining, invoice.currency) },
+          ...(newYear ? [{ label: "კამპანია", value: "საახალწლო კომპლექტი" }] : []),
         ]}
       />
       <DocLines
@@ -136,6 +141,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           >
             <input type="hidden" name="invoiceId" value={invoice.id} />
           </PostingForm>
+        </DocSection>
+      ) : null}
+      {canMark ? (
+        <DocSection title="საახალწლო კომპლექტი">
+          <BoundForm action={markNewYearAction} label={newYear ? "ნიშნის მოხსნა" : "კომპლექტად მონიშვნა"}>
+            <input type="hidden" name="invoiceId" value={invoice.id} />
+            <input type="hidden" name="campaign" value={newYear ? "" : "new_year"} />
+            <input type="hidden" name="returnTo" value="invoice" />
+          </BoundForm>
         </DocSection>
       ) : null}
       {paid ? <p className="ok">სრულად დაფარულია</p> : null}

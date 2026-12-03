@@ -6,7 +6,7 @@ import { getActor } from "@/server/auth/session";
 import { rethrowRedirect, type ActionState } from "@/server/actions/state";
 import { BusinessError, publicMessage } from "@/server/errors";
 import { confirmBankRow, importBankFile, skipBankRow } from "@/server/features/finance/bank-import-service";
-import { grantCustomerCredit, issueCreditNote } from "@/server/features/finance/invoice-service";
+import { grantCustomerCredit, issueCreditNote, setInvoiceCampaign } from "@/server/features/finance/invoice-service";
 import { refundPayment } from "@/server/features/finance/payment-service";
 import {
   createDeliveryTask,
@@ -30,6 +30,7 @@ import {
   createProjectIdea,
   parseProjectLines,
   promoteProjectIdea,
+  updateProjectIdea,
   recordProjectExpense,
   setProjectStatus,
 } from "@/server/features/projects/project-service";
@@ -294,6 +295,42 @@ export async function createIdeaAction(_prev: ActionState, formData: FormData): 
     });
     revalidatePath("/projects");
     redirect("/projects?view=ideas");
+  } catch (error) {
+    rethrowRedirect(error);
+    return { ok: false, message: publicMessage(error) };
+  }
+}
+
+export async function updateIdeaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await getActor();
+    await updateProjectIdea(actor, {
+      ideaId: String(formData.get("ideaId") ?? ""),
+      title: String(formData.get("title") ?? ""),
+      note: String(formData.get("note") ?? ""),
+      customerId: String(formData.get("customerId") ?? ""),
+      lines: parseProjectLines(String(formData.get("lines") ?? "")),
+    });
+    revalidatePath("/projects");
+    redirect("/projects?view=ideas");
+  } catch (error) {
+    rethrowRedirect(error);
+    return { ok: false, message: publicMessage(error) };
+  }
+}
+
+export async function markNewYearAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await getActor();
+    const invoiceId = String(formData.get("invoiceId") ?? "");
+    if (!invoiceId) throw new BusinessError("ინვოისი აირჩიეთ", "validation");
+    const campaign = !formData.has("campaign") || String(formData.get("campaign") ?? "") === "new_year" ? "new_year" : null;
+    await setInvoiceCampaign(actor, invoiceId, campaign);
+    revalidatePath("/projects");
+    revalidatePath("/finance/invoices");
+    revalidatePath(`/finance/invoices/${invoiceId}`);
+    if (String(formData.get("returnTo") ?? "") === "invoice") redirect(`/finance/invoices/${invoiceId}`);
+    redirect("/projects");
   } catch (error) {
     rethrowRedirect(error);
     return { ok: false, message: publicMessage(error) };
